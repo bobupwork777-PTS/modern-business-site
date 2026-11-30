@@ -1,534 +1,48 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-const INITIAL: Record<string, Record<string, string[]>> = {
+type Technology = { _id: string; name: string; normalizedName: string; active: boolean; aliases: string[]; categories: { name: string; keywords: string[] }[] };
 
-    // ==========================================
-    // HUBSPOT
-    // ==========================================
-
-        HubSpot: {
-            'CRM setup & migration': [
-                'crm setup',
-                'migration',
-                'pipeline',
-                'custom properties',
-                'data hygiene'
-            ],
-            'Automation & workflows': [
-                'workflow',
-                'automation',
-                'lead scoring',
-                'lead routing'
-            ],
-            'API & integrations': [
-                'api',
-                'webhook',
-                'integration',
-                'sync'
-            ],
-            'Email & lead generation': [
-                'email marketing',
-                'lead generation',
-                'sequence',
-                'nurtur',
-                'campaign'
-            ],
-            'Reporting & analytics': [
-                'reporting',
-                'dashboard',
-                'attribution',
-                'analytics'
-            ],
-            'CMS & landing pages': [
-                'landing page',
-                'cms',
-                'hubspot website'
-            ]
-        },
-
-
-        // ==========================================
-        // N8N
-        // ==========================================
-
-        n8n: {
-            'AI agents': [
-                'ai agent',
-                'llm',
-                'openai',
-                'rag'
-            ],
-            'API integration': [
-                'api',
-                'webhook',
-                'http request'
-            ],
-            'CRM automation': [
-                'crm',
-                'hubspot',
-                'salesforce'
-            ],
-            'Lead generation': [
-                'lead generation',
-                'outreach',
-                'enrichment'
-            ],
-            'Document processing': [
-                'document',
-                'pdf',
-                'ocr'
-            ]
-        },
-
-
-        // ==========================================
-        // GOHIGHLEVEL
-        // ==========================================
-
-        GoHighLevel: {
-            'Funnels & websites': [
-                'funnel',
-                'landing page',
-                'website'
-            ],
-            'CRM & workflows': [
-                'crm',
-                'workflow',
-                'automation'
-            ],
-            'AI voice agents': [
-                'voice agent',
-                'voice ai',
-                'retell',
-                'vapi'
-            ],
-            'Snapshots & SaaS': [
-                'snapshot',
-                'saas',
-                'sub-account'
-            ]
-        },
-
-
-        // ==========================================
-        // MAKE.COM
-        // ==========================================
-
-        'Make.com': {
-            'API & webhooks': [
-                'api',
-                'webhook'
-            ],
-            'Data synchronization': [
-                'sync',
-                'data mapping'
-            ],
-            'CRM automation': [
-                'crm',
-                'hubspot'
-            ],
-            'AI workflows': [
-                'ai',
-                'openai',
-                'llm'
-            ]
-        },
-
-
-        // ==========================================
-        // WIX STUDIO
-        // ==========================================
-
-        'Wix Studio': {
-            'Responsive design': [
-                'responsive',
-                'design',
-                'redesign'
-            ],
-            'Velo development': [
-                'velo',
-                'custom code',
-                'javascript'
-            ],
-            'CMS': [
-                'cms',
-                'dynamic page',
-                'collection'
-            ],
-            'E-commerce': [
-                'ecommerce',
-                'e-commerce',
-                'store'
-            ],
-            'Integrations': [
-                'api',
-                'integration'
-            ]
-        },
-
-
-        // ==========================================
-        // WEBFLOW
-        // ==========================================
-
-        Webflow: {
-            'Design & development': [
-                'design',
-                'figma',
-                'development'
-            ],
-            'CMS': [
-                'cms',
-                'collection'
-            ],
-            'Animations': [
-                'animation',
-                'interaction',
-                'gsap'
-            ],
-            'Custom code & integration': [
-                'custom code',
-                'api',
-                'integration',
-                'memberstack'
-            ],
-            'Finsweet': [
-                'finsweet'
-            ]
-        },
-
-
-        // ==========================================
-        // SHOPIFY
-        // ==========================================
-
-        Shopify: {
-            'Theme & Liquid': [
-                'theme',
-                'liquid'
-            ],
-            'Store design': [
-                'store design',
-                'redesign',
-                'figma'
-            ],
-            'Apps & integrations': [
-                'app integration',
-                'api',
-                'webhook'
-            ],
-            'CRO': [
-                'conversion',
-                'cro',
-                'optimization'
-            ]
-        },
-
-
-        // ==========================================
-        // WORDPRESS
-        // ==========================================
-
-        WordPress: {
-            'Elementor': [
-                'elementor'
-            ],
-            'WooCommerce': [
-                'woocommerce'
-            ],
-            'Plugins & custom development': [
-                'plugin',
-                'php',
-                'custom code'
-            ],
-            'Migration & performance': [
-                'migration',
-                'speed',
-                'performance'
-            ]
-        },
-
-
-        // ==========================================
-        // SQUARESPACE
-        // ==========================================
-
-        Squarespace: {
-            'Design': [
-                'design',
-                'redesign'
-            ],
-            'E-commerce': [
-                'commerce',
-                'store'
-            ],
-            'Custom code': [
-                'custom code',
-                'css',
-                'javascript'
-            ]
-        },
-
-
-        // ==========================================
-        // ZAPIER
-        // ==========================================
-
-        Zapier: {
-            'CRM integration': [
-                'crm',
-                'hubspot'
-            ],
-            'Workflow automation': [
-                'workflow',
-                'automation',
-                'zap'
-            ],
-            'API & webhooks': [
-                'api',
-                'webhook'
-            ]
-        },
-
-
-        // ==========================================
-        // AI AGENTS
-        // ==========================================
-
-        'AI Agents': {
-            'RAG & knowledge bases': [
-                'rag',
-                'knowledge base',
-                'vector'
-            ],
-            'Voice agents': [
-                'voice',
-                'retell',
-                'vapi'
-            ],
-            'Chatbots': [
-                'chatbot',
-                'assistant'
-            ],
-            'Tool integration': [
-                'mcp',
-                'tool calling',
-                'api'
-            ],
-            'Business automation': [
-                'automation',
-                'workflow'
-            ]
-        },
-
-
-        // ==========================================
-        // MCP
-        // ==========================================
-
-        MCP: {
-            'Server development': [
-                'mcp server',
-                'model context protocol'
-            ],
-            'Tool integration': [
-                'tool',
-                'integration',
-                'api'
-            ],
-            'AI agents': [
-                'agent',
-                'llm'
-            ]
-        },
-
-
-        // ==========================================
-        // LOVABLE
-        // ==========================================
-
-        Lovable: {
-            'MVP development': [
-                'mvp',
-                'prototype'
-            ],
-            'Supabase': [
-                'supabase',
-                'database'
-            ],
-            'Bug fixing': [
-                'bug',
-                'fix',
-                'debug'
-            ],
-            'Deployment': [
-                'deploy',
-                'vercel'
-            ]
-        },
-
-
-        // ==========================================
-        // FRAMER
-        // ==========================================
-
-        Framer: {
-            'Design & Figma': [
-                'design',
-                'figma'
-            ],
-            'CMS': [
-                'cms'
-            ],
-            'Animation': [
-                'animation',
-                'interaction'
-            ],
-            'Custom components': [
-                'component',
-                'code'
-            ]
-        },
-
-
-        // ==========================================
-        // BUBBLE
-        // ==========================================
-
-        Bubble: {
-            'SaaS & MVP': [
-                'saas',
-                'mvp'
-            ],
-            'Database & workflows': [
-                'database',
-                'workflow'
-            ],
-            'API integration': [
-                'api',
-                'integration'
-            ]
-        },
-
-
-        // ==========================================
-        // REACT
-        // ==========================================
-
-        React: {
-            'Frontend development': [
-                'frontend',
-                'front-end',
-                'react.js',
-                'reactjs',
-                'ui development',
-                'component development'
-            ],
-            'Next.js development': [
-                'next.js',
-                'nextjs',
-                'app router',
-                'server components',
-                'ssr',
-                'static generation'
-            ],
-            'TypeScript & JavaScript': [
-                'typescript',
-                'javascript',
-                'es6'
-            ],
-            'State management': [
-                'redux',
-                'zustand',
-                'context api',
-                'react query',
-                'tanstack query',
-                'state management'
-            ],
-            'UI design & styling': [
-                'tailwind',
-                'css',
-                'material ui',
-                'shadcn',
-                'responsive',
-                'figma',
-                'bootstrap'
-            ],
-            'API & backend integration': [
-                'api',
-                'rest api',
-                'graphql',
-                'websocket',
-                'backend',
-                'node.js',
-                'express'
-            ],
-            'Full-stack development': [
-                'full stack',
-                'full-stack',
-                'fullstack',
-                'mern',
-                'mongodb',
-                'postgresql',
-                'supabase',
-                'firebase'
-            ],
-            'Authentication & security': [
-                'authentication',
-                'authorization',
-                'oauth',
-                'jwt',
-                'nextauth',
-                'clerk',
-                'security'
-            ],
-            'SaaS & dashboard development': [
-                'saas',
-                'dashboard',
-                'admin panel',
-                'web application',
-                'mvp',
-                'crm'
-            ],
-            'E-commerce & payments': [
-                'e-commerce',
-                'ecommerce',
-                'stripe',
-                'paypal',
-                'checkout',
-                'payment integration'
-            ],
-            'Bug fixing & optimization': [
-                'bug',
-                'debugging',
-                'performance',
-                'optimization',
-                'refactoring',
-                'code review'
-            ],
-            'AI & automation integration': [
-                'openai',
-                'chatgpt',
-                'ai agent',
-                'llm',
-                'automation',
-                'mcp',
-                'rag'
-            ],
-            'Testing & deployment': [
-                'jest',
-                'vitest',
-                'playwright',
-                'cypress',
-                'vercel',
-                'docker',
-                'ci/cd',
-                'deployment'
-            ]
+// Group only skills that exist and are active in MongoDB.
+const SKILL_GROUPS: Record<string, string[]> = {
+    'Wix Studio': ['Wix', 'Velo', 'Wix Studio', 'wix velo'],
+    Webflow: ['Relume', 'Finsweet', 'Webflow'],
+    GoHighLevel: ['GHL', 'Go High Level', 'GoHighLevel']
+};
+const normalize = (value: string) => value.trim().toLowerCase();
+function groupName(name: string): string {
+    return Object.entries(SKILL_GROUPS).find(([label, members]) =>
+        [label, ...members].some(member => normalize(member) === normalize(name))
+    )?.[0] ?? name;
+}
+function groupTechnologies(items: Technology[]): Technology[] {
+    const groups = new Map<string, Technology>();
+    for (const item of items) {
+        if (!item.active || !item.name?.trim()) continue;
+        const name = groupName(item.name);
+        const key = normalize(name);
+        const previous = groups.get(key);
+        const aliases = Array.from(new Set([
+            ...(previous?.aliases || []),
+            item.normalizedName || item.name,
+            ...(item.aliases || [])
+        ].filter(value => typeof value === 'string' && value.trim()).map(normalize)));
+        const categories = new Map<string, Technology['categories'][number]>();
+        for (const category of [...(previous?.categories || []), ...(item.categories || [])]) {
+            if (!category.name) continue;
+            const k = normalize(category.name);
+            const old = categories.get(k);
+            categories.set(k, { name: old?.name || category.name,
+                keywords: Array.from(new Set([...(old?.keywords || []), ...(category.keywords || [])])) });
         }
-    };
+        groups.set(key, { ...item, name, normalizedName: aliases[0] || normalize(name),
+            aliases, categories: Array.from(categories.values()) });
+    }
+    return Array.from(groups.values()).sort((a,b) => a.name.localeCompare(b.name));
+}
+
 type Job = {
     id?: string;
+    upworkJobId?: string;
     ciphertext?: string;
     url?: string;
     title?: string;
@@ -563,91 +77,11 @@ type Store = {
 // CONFIGURATION
 // ==========================================
 
-const KEY = 'phoenix-tech-watchlist-v1';
-const COOLDOWN_KEY = `${KEY}:cooldown-until`;
-const REQUEST_DELAY_MS = 2000;
-const DEFAULT_COOLDOWN_MS = 60000;
-
-function sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-class RateLimitError extends Error {
-    constructor(public retryAfterMs: number) {
-        super('Upwork API rate limit reached.');
-        this.name = 'RateLimitError';
-    }
-}
-
-function retryDelay(header: string | null): number {
-    if (header !== null && header.trim() !== '') {
-        const seconds = Number(header);
-        const ms = Number.isFinite(seconds)
-            ? seconds * 1000
-            : Date.parse(header) - Date.now();
-        if (Number.isFinite(ms)) return Math.max(1000, ms);
-    }
-    return DEFAULT_COOLDOWN_MS;
-}
-
-function savedCooldown(): number {
-    try {
-        const value = Number(localStorage.getItem(COOLDOWN_KEY));
-        return Number.isFinite(value) ? Math.max(0, value) : 0;
-    } catch {
-        return 0;
-    }
-}
-
-async function fetchWatchlistPage(q: URLSearchParams, stack: string, page: number) {
-    await sleep(REQUEST_DELAY_MS);
-    const res = await fetch('/api/upwork/jobs?' + q, { cache: 'no-store' });
-    const detail = await res.text();
-    let raw: any;
-    try { raw = JSON.parse(detail); } catch { raw = null; }
-    const error = String(raw?.error ?? raw?.message ?? '');
-
-    // The backend currently wraps upstream 429 responses as HTTP 500.
-    if (res.status === 429 || ((!res.ok || raw?.success === false) && /\b429\b|too many requests|rate limit/i.test(error || detail))) {
-        console.warn(`${stack}: rate limited on page ${page}`);
-        throw new RateLimitError(retryDelay(res.headers.get('Retry-After')));
-    }
-    if (!res.ok || raw?.success === false || raw === null) {
-        console.error(`${stack} API error (page ${page}):`, error || `HTTP ${res.status}`);
-        throw new Error(error || `HTTP ${res.status} or invalid JSON on page ${page}`);
-    }
-    return raw;
-}
-
-
 const EMPTY: Store = {
-    stacks: Object.keys(INITIAL),
+    stacks: [],
     entries: {},
     lastRun: {}
 };
-
-const aliases: Record<string, string[]> = {
-    GoHighLevel: [
-        'gohighlevel',
-        'go high level',
-        'ghl'
-    ],
-    MCP: [
-        'mcp',
-        'model context protocol'
-    ],
-    'AI Agents': [
-        'ai agent',
-        'ai agents',
-        'agentic ai'
-    ],
-    'Wix Studio': [
-        'wix studio',
-        'wix velo',
-        'velo'
-    ]
-};
-
 
 // ==========================================
 // UTILITY FUNCTIONS
@@ -667,17 +101,31 @@ function matches(text: string, phrase: string) {
 
 // Check whether a job is relevant to a technology
 
-function relevant(j: Job, s: string) {
-    return (aliases[s] || [s]).some(a =>
-        matches(`${j.title || ''} ${j.description || ''}`, a)
-    );
-}
-
-
 // Generate unique job identifier
 
+function getJobUrl(job: Job): string | null {
+    if (job.url) {
+        try {
+            const url = new URL(job.url, 'https://www.upwork.com');
+            if (url.protocol === 'https:' && ['upwork.com', 'www.upwork.com'].includes(url.hostname) && /^\/(?:jobs\/|freelance-jobs\/apply\/)/.test(url.pathname)) return url.href;
+        } catch { /* use ciphertext fallback */ }
+    }
+    if (job.ciphertext && /^~[a-zA-Z0-9]+$/.test(job.ciphertext)) return `https://www.upwork.com/jobs/${job.ciphertext}`;
+    if (job.id && /^~[a-zA-Z0-9]+$/.test(job.id)) return `https://www.upwork.com/jobs/${job.id}`;
+    return null;
+}
+
+function JobTitle({ job }: { job: Job }) {
+    const url = getJobUrl(job);
+    return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-600 hover:underline">{job.title || 'Untitled job'} ↗</a> : <span>{job.title || 'Untitled job'} <small className="text-slate-500">(link unavailable)</small></span>;
+}
+
 function keyOf(j: Job) {
+    const url = getJobUrl(j);
+    const token = url?.match(/~[a-zA-Z0-9]+/);
+    if (token) return token[0];
     return (
+        j.upworkJobId ||
         j.ciphertext ||
         j.id ||
         j.url ||
@@ -722,42 +170,6 @@ function median(a: number[]) {
 
 // Extract jobs from different API response structures
 
-function unpack(raw: any): Job[] {
-    const candidates = [
-        raw,
-        raw.jobs,
-        raw.results,
-        raw.items,
-        raw.nodes,
-        raw.edges,
-        raw.data,
-        raw.data?.jobs,
-        raw.data?.results,
-        raw.data?.items,
-        raw.data?.edges,
-        raw.jobs?.edges,
-        raw.jobs?.nodes,
-        raw.data?.jobs?.edges,
-        raw.data?.jobs?.nodes,
-        raw.data?.nodes
-    ];
-
-    const arr = candidates.find(Array.isArray);
-
-    if (!arr) {
-        throw new Error(
-            'Unknown API response shape. Update unpack() to match your route.'
-        );
-    }
-
-    return arr.map((x: any) => x.node || x);
-}
-
-
-// ==========================================
-// SHARED BUTTON STYLING
-// ==========================================
-
 const btn =
     'rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50';
 
@@ -774,72 +186,75 @@ export default function TechWatchlist() {
 
     const [store, setStore] = useState<Store>(EMPTY);
     const [ready, setReady] = useState(false);
+    const [reload, setReload] = useState(0);
     const [days, setDays] = useState(30);
-    const [selected, setSelected] = useState('HubSpot');
+    const [selected, setSelected] = useState('');
+    const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+    const [rawSkills, setRawSkills] = useState<Technology[]>([]);
+
+    function toggleGroup(name: string) {
+        const group = groupName(name);
+        const next = selectedGroups.includes(group) ? selectedGroups.filter(s => s !== group) : [...selectedGroups, group];
+        setSelectedGroups(next);
+        setSelected(next.includes(group) ? group : next.includes(selected) ? selected : next[next.length - 1] || '');
+    }
+    const [technologies, setTechnologies] = useState<Technology[]>([]);
+    const [adding, setAdding] = useState(false);
+    const addLock = useRef(false);
     const [newStack, setNewStack] = useState('');
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState('');
     const [sort, setSort] = useState('jobs');
-    const [errors, setErrors] = useState<string[]>([]);
-    const [cooldownUntil, setCooldownUntil] = useState(0);
-    const [cooldownSeconds, setCooldownSeconds] = useState(0);
     const scanLock = useRef(false);
-    const cooldownRef = useRef(0);
 
-    useEffect(() => {
-        const sync = () => {
-            cooldownRef.current = Math.max(cooldownRef.current, savedCooldown());
-            setCooldownUntil(cooldownRef.current);
-            setCooldownSeconds(Math.max(0, Math.ceil((cooldownRef.current - Date.now()) / 1000)));
-        };
-        sync();
-        const timer = window.setInterval(sync, 1000);
-        window.addEventListener('storage', sync);
-        return () => {
-            window.clearInterval(timer);
-            window.removeEventListener('storage', sync);
-        };
-    }, []);
-
-
-    // ==========================================
-    // LOAD LOCAL STORAGE
-    // ==========================================
-
-    useEffect(() => {
-        try {
-            const raw = localStorage.getItem(KEY);
-
-            if (raw) {
-                setStore(JSON.parse(raw));
+    async function fetchHistory(): Promise<Pick<Store, 'entries' | 'lastRun'>> {
+        const entries: Record<string, Entry> = {};
+        let lastRun: Record<string, string> = {};
+        for (let page = 0; page < 400; page++) {
+            const res = await fetch(`/api/watchlist?days=180&page=${page}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok || !data.success || !Array.isArray(data.entries)) throw new Error(data.error || 'Unable to load saved jobs');
+            for (const entry of data.entries as Entry[]) {
+                const key = keyOf(entry.job);
+                const old = entries[key];
+                entries[key] = { ...entry, stacks: [...new Set([...(old?.stacks || []), ...(entry.stacks || [])])] };
             }
-        } catch {
-            setStatus('Could not load local history.');
+            lastRun = data.lastRun || {};
+            if (!data.hasMore) return { entries, lastRun };
         }
+        throw new Error('Saved history exceeds dashboard page limit.');
+    }
 
-        setReady(true);
-    }, []);
-
-
-    // ==========================================
-    // SAVE DATA TO LOCAL STORAGE
-    // ==========================================
+    async function fetchTechnologies(): Promise<Technology[]> {
+        const response = await fetch('/api/skills?watchlist=true', { cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok || !data.success || !Array.isArray(data.skills)) throw new Error(data.error || 'Unable to load database skills.');
+        return (data.skills as Technology[]).filter(item => item.active && item.name?.trim()).sort((a, b) => a.name.localeCompare(b.name));
+    }
 
     useEffect(() => {
-        if (ready) {
+        let cancelled = false;
+        async function load() {
             try {
-                localStorage.setItem(
-                    KEY,
-                    JSON.stringify(store)
-                );
-            } catch {
-                setStatus(
-                    'Browser storage is full. Export your data before clearing it.'
-                );
+                const raw = await fetchTechnologies();
+                if (cancelled) return;
+                const items = groupTechnologies(raw);
+                setRawSkills(raw);
+                const history = await fetchHistory();
+                if (cancelled) return;
+                setTechnologies(items);
+                setStore({ ...history, stacks: items.map(item => item.name) });
+                const initial = items.find(item => item.name === 'Wix Studio')?.name || items[0]?.name || '';
+                setSelected(initial);
+                setSelectedGroups(initial ? [initial] : []);
+                setReady(true);
+            } catch (error) {
+                if (!cancelled) setStatus(error instanceof Error ? error.message : 'Unable to load skills.');
             }
         }
-    }, [store, ready]);
-
+        void load();
+        return () => { cancelled = true; };
+    }, [reload]);
 
     // ==========================================
     // DATE RANGE CONFIGURATION
@@ -859,9 +274,9 @@ export default function TechWatchlist() {
 
             // Retrieve all jobs for the technology
 
-            const all = Object.values(store.entries).filter(e =>
-                e.stacks.includes(stack)
-            );
+            const all = Array.from(new Map(Object.values(store.entries).filter(e =>
+                e.stacks.some(name => normalize(groupName(name)) === normalize(stack))
+            ).map(e => [keyOf(e.job), e])).values());
 
 
             // Extract job publication date
@@ -957,7 +372,7 @@ export default function TechWatchlist() {
     // SORT TECHNOLOGY PERFORMANCE
     // ==========================================
 
-    const ordered = [...rows].sort((a, b) =>
+    const ordered = rows.filter(r => selectedGroups.includes(r.stack)).sort((a, b) =>
         sort === 'growth'
             ? (b.growth ?? -Infinity) - (a.growth ?? -Infinity)
 
@@ -985,15 +400,13 @@ export default function TechWatchlist() {
     // SKILL PRIORITY CLASSIFICATION
     // ==========================================
 
-    const skills = Object.entries(INITIAL[selected] || {})
-        .map(([name, terms]) => ({
+    const skills = (technologies.find(t => t.name === selected)?.categories || [])
+        .map(({ name, keywords: terms }) => ({
             name,
 
             jobs: (active?.current || []).filter(e =>
                 terms.some(t =>
-                    `${e.job.title || ''} ${e.job.description || ''}`
-                        .toLowerCase()
-                        .includes(t.toLowerCase())
+                    matches(`${e.job.title || ''} ${e.job.description || ''}`, t)
                 )
             )
         }))
@@ -1003,196 +416,51 @@ export default function TechWatchlist() {
 
 
     // ==========================================
-    // SCAN TECHNOLOGIES
+    // REFRESH SAVED JOBS
     // ==========================================
 
-    async function scan(stacks: string[]) {
+    async function refreshSavedJobs() {
         if (scanLock.current || !ready) return;
-        const blockedUntil = Math.max(cooldownRef.current, savedCooldown());
-        if (blockedUntil > Date.now()) {
-            setStatus('Upwork rate-limit cooldown is active.');
-            return;
-        }
         scanLock.current = true;
         setBusy(true);
-        setErrors([]);
-
-        const failures: string[] = [];
-        const pageSize = 50;
-        const maxPages = 200;
-        let rateLimited = false;
-
         try {
-            for (const stack of stacks) {
-                const collected = new Map<string, Job>();
-                const seenCursors = new Set<string>();
-                const seenPages = new Set<string>();
-                let after = '0';
-                let loaded = 0;
-                let total: number | undefined;
-                let completed = false;
-
-                // Match the two skill selections shown in Job Monitoring.
-                // The route must support comma-separated skill names.
-                const isGHL = stack === 'GoHighLevel';
-                const search = isGHL
-                    ? { q: '', skills: 'GHL,Go High Level' }
-                    : { q: stack, skills: stack };
-
-                try {
-                    for (let page = 0; page < maxPages; page++) {
-                        if (seenCursors.has(after)) {
-                            throw new Error('Pagination cursor repeated. Check API route.');
-                        }
-                        seenCursors.add(after);
-
-                        setStatus(`Searching ${stack} — page ${page + 1}, ${loaded}${total !== undefined ? ` of ${total}` : ''} records loaded…`);
-
-                        const q = new URLSearchParams({
-                            first: String(pageSize),
-                            q: search.q,
-                            skills: search.skills,
-                            after,
-                            countries: '',
-                            paymentVerified: 'all',
-                            applicants: 'all',
-                            previousClient: 'false',
-                            postedDays: String(days)
-                        });
-
-                        const raw = await fetchWatchlistPage(q, stack, page + 1);
-                        const jobs = unpack(raw);
-                        const containers = [raw, raw?.jobs, raw?.results, raw?.data, raw?.data?.jobs, raw?.data?.results, raw?.pagination, raw?.meta];
-                        const info = containers.map(x => x?.pageInfo ?? x?.pagination).find(Boolean);
-                        const totalValue = containers.map(x => x?.totalCount ?? x?.totalResults ?? x?.total).find(x => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x)) && Number(x) >= 0);
-                        if (totalValue !== undefined) total = Number(totalValue);
-
-                        const signature = JSON.stringify(jobs.map(keyOf).sort());
-                        if (jobs.length && seenPages.has(signature)) {
-                            throw new Error('API returned a repeated page; verify the after parameter.');
-                        }
-                        seenPages.add(signature);
-
-                        // GoHighLevel is already filtered by the API skill query.
-                        // Preserve the existing relevance filter for other stacks.
-                        for (const job of jobs) {
-                            if (isGHL || relevant(job, stack)) {
-                                collected.set(keyOf(job), job);
-                            }
-                        }
-                        loaded += jobs.length;
-
-                        if (info?.hasNextPage === false || (!jobs.length && (total === undefined || loaded >= total))) {
-                            completed = true;
-                            break;
-                        }
-                        if (!jobs.length) {
-                            throw new Error(`API stopped after ${loaded} of ${total} records.`);
-                        }
-                        if (total !== undefined && loaded >= total && info?.hasNextPage !== true) {
-                            completed = true;
-                            break;
-                        }
-                        const next = info?.endCursor ?? info?.nextCursor ?? info?.nextOffset ?? raw?.nextCursor ?? raw?.nextOffset ?? raw?.data?.nextCursor ?? raw?.data?.nextOffset;
-                        if (next !== undefined && next !== null && String(next) !== '') {
-                            after = String(next);
-                        } else if (info?.hasNextPage === true || (total !== undefined && loaded < total) || jobs.length >= pageSize) {
-                            // Fallback for routes that accept numeric offsets.
-                            after = String(loaded);
-                        } else {
-                            completed = true;
-                            break;
-                        }
-                    }
-                    if (!completed) {
-                        failures.push(`${stack}: reached the ${maxPages}-page safety limit; results are incomplete.`);
-                    }
-                } catch (e) {
-                    if (e instanceof RateLimitError) {
-                        rateLimited = true;
-                        const until = Math.max(Date.now() + e.retryAfterMs, savedCooldown());
-                        cooldownRef.current = until;
-                        setCooldownUntil(until);
-                        setCooldownSeconds(Math.ceil((until - Date.now()) / 1000));
-                        try { localStorage.setItem(COOLDOWN_KEY, String(until)); } catch { /* In-memory cooldown remains active. */ }
-                        failures.push(`${stack}: Upwork rate limit reached. Remaining technologies skipped. Collected jobs preserved.`);
-                        break;
-                    }
-                    failures.push(`${stack}: ${e instanceof Error ? e.message : String(e)}`);
-                } finally {
-                    // Preserve historical records and successfully retrieved partial pages.
-                    if (collected.size || completed) {
-                        const scannedAt = new Date().toISOString();
-                        const found = Array.from(collected.values());
-                        setStore(old => {
-                            const entries = { ...old.entries };
-                            for (const job of found) {
-                                const id = keyOf(job);
-                                const prev = entries[id];
-                                entries[id] = {
-                                    job,
-                                    stacks: Array.from(new Set([...(prev?.stacks || []), stack])),
-                                    firstSeen: prev?.firstSeen || scannedAt
-                                };
-                            }
-                            return {
-                                ...old,
-                                entries,
-                                lastRun: completed ? { ...old.lastRun, [stack]: scannedAt } : old.lastRun
-                            };
-                        });
-                    }
-                    console.info('Watchlist scan', { stack, loaded, total, collected: collected.size, completed });
-                }
-            }
-        } finally {
-            setErrors(failures);
-            setStatus(rateLimited
-                ? 'Scan stopped by Upwork rate limits. Retry after the cooldown; partial results were preserved.'
-                : failures.length
-                ? 'Scan finished with warnings. Successfully retrieved jobs were preserved.'
-                : 'Scan finished. Results are based on retrieved jobs only.');
-            scanLock.current = false;
-            setBusy(false);
-        }
+            const history = await fetchHistory();
+            setStore(old => ({ ...old, ...history }));
+            setStatus('Saved MongoDB jobs refreshed.');
+        } catch (error) {
+            setStatus(error instanceof Error ? error.message : 'Unable to refresh jobs.');
+        } finally { scanLock.current = false; setBusy(false); }
     }
 
-
-    // ==========================================
     // ADD NEW TECHNOLOGY
     // ==========================================
 
-    function add() {
-
-        const s = newStack.trim();
-        // Prevent empty or duplicate technologies
-        if (
-            !s ||
-            store.stacks.some(x =>
-                x.toLowerCase() === s.toLowerCase()
-            )
-        ) {
-            return;
-        }
-
-
-        // Add technology to watchlist
-
-        setStore(old => ({
-            ...old,
-
-            stacks: [
-                ...old.stacks,
-                s
-            ]
-        }));
-
-
-        // Select the newly added technology
-        setSelected(s);
-        setNewStack('');
+    async function add() {
+        const name = newStack.trim();
+        if (!name || addLock.current || !ready || busy) return;
+        addLock.current = true;
+        setAdding(true);
+        try {
+            const response = await fetch('/api/skills', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, notificationOn: false })
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.error || 'Unable to add skill.');
+            const raw = await fetchTechnologies();
+            const items = groupTechnologies(raw);
+            setRawSkills(raw);
+            setTechnologies(items);
+            setStore(old => ({ ...old, stacks: items.map(item => item.name) }));
+            const added = items.find(item => normalize(item.name) === normalize(groupName(name)))?.name || items[0]?.name || '';
+            setSelected(added);
+            setSelectedGroups(old => Array.from(new Set([...old.filter(g => items.some(item => item.name === g)), ...(added ? [added] : [])])));
+            setNewStack('');
+            setStatus('Skill saved in MongoDB.');
+        } catch (error) {
+            setStatus(error instanceof Error ? error.message : 'Unable to add skill.');
+        } finally { addLock.current = false; setAdding(false); }
     }
-
 
     // ==========================================
     // EXPORT JOB HISTORY
@@ -1225,7 +493,7 @@ export default function TechWatchlist() {
     // ==========================================
 
     const unique = new Set(
-        rows.flatMap(r =>
+        ordered.flatMap(r =>
             r.current.map(e =>
                 keyOf(e.job)
             )
@@ -1281,33 +549,20 @@ export default function TechWatchlist() {
                         onChange={e => setDays(Number(e.target.value))}
                         className="rounded-lg border p-2"
                       >
+                        <option value={2}>Last 2 days</option>
                         <option value={7}>Last 7 days</option>
                         <option value={30}>Last 30 days</option>
                         <option value={90}>Last 90 days</option>
                       </select>
 
-                      {/* Scan All Technologies */}
-
-                      {/* <button
-                        className={`${btn} bg-blue-600 text-white`}
-                        disabled={!ready || busy || cooldownSeconds > 0}
-                        onClick={() => scan(store.stacks)}
-                      >
-                        {busy ? 'Scanning…' : cooldownSeconds > 0 ? `Retry in ${cooldownSeconds}s` : 'Scan all technologies'}
-                      </button> */}
-
                       {/* Scan Selected Technology */}
 
                       <button
                           className={`${btn} bg-blue-600 text-white`}
-                          disabled={!ready || busy || cooldownSeconds > 0}
-                          onClick={() => scan([selected])}
+                          disabled={busy || adding}
+                          onClick={() => ready ? refreshSavedJobs() : setReload(v => v + 1)}
                       >
-                          {busy
-                              ? 'Scanning…'
-                              : cooldownSeconds > 0
-                                  ? `Retry in ${cooldownSeconds}s`
-                                  : 'Scan selected'}
+                          {busy ? 'Refreshing…' : 'Refresh saved jobs'}
                       </button>
 
                       {/* Export History */}
@@ -1336,6 +591,7 @@ export default function TechWatchlist() {
 
                         <button
                           onClick={add}
+                          disabled={!ready || busy || adding}
                           className={`${btn} bg-green-600 text-white`}
                         >
                           + Add
@@ -1344,49 +600,36 @@ export default function TechWatchlist() {
                     </div>
 
 
-                    {/* Technology Selection Buttons */}
-
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {store.stacks.map(s => (
-                        <button
-                          key={s}
-                          onClick={() => setSelected(s)}
-                          className={`rounded-full border px-3 py-1 text-sm ${
-                            selected === s
-                              ? 'bg-blue-600 text-white'
-                              : 'bg-slate-50'
-                          }`}
-                        >
-                          {s}
-                        </button>
-                      ))}
+                    {/* Quick search: individual database skills; linked group selection */}
+                    <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                      <span className="mr-1 text-xs text-slate-600">Quick search:</span>
+                      <button type="button" disabled={busy || adding || !rawSkills.length}
+                        onClick={() => {
+                          if (selectedGroups.length) { setSelectedGroups([]); setSelected(''); }
+                          else { setSelectedGroups(store.stacks); setSelected(store.stacks[0] || ''); }
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${selectedGroups.length ? 'border-red-200 bg-red-50 text-red-600' : 'border-blue-200 bg-blue-50 text-blue-600'}`}>
+                        {selectedGroups.length ? 'Deselect all skills' : 'Select all skills'}
+                      </button>
+                      {rawSkills.map(skill => {
+                        const checked = selectedGroups.includes(groupName(skill.name));
+                        return <button type="button" key={skill._id} aria-pressed={checked}
+                          disabled={busy || adding}
+                          onClick={() => toggleGroup(skill.name)}
+                          className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${checked ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-blue-50'}`}>
+                          {skill.name}
+                        </button>;
+                      })}
                     </div>
-
 
                     {/* Scan Status */}
 
                     <p className="mt-3 text-xs text-slate-500">
                       {status ||
-                        'Scan to collect live job data. History is stored in this browser.'}
+                        'Jobs are synchronized daily and stored in MongoDB.'}
                     </p>
 
 
-                    {cooldownUntil > 0 && cooldownSeconds > 0 && (
-                      <p className="mt-1 text-xs text-amber-700">
-                        API cooldown: {cooldownSeconds} seconds remaining. Both scan buttons are temporarily disabled.
-                      </p>
-                    )}
-
-                    {/* Error Messages */}
-
-                    {errors.map(e => (
-                      <p
-                        key={e}
-                        className="mt-1 text-xs text-amber-700"
-                      >
-                        {e}
-                      </p>
-                    ))}
                   </section>
 
 
@@ -1406,7 +649,7 @@ export default function TechWatchlist() {
                       ],
                       [
                         'Technologies with jobs',
-                        rows.filter(r => r.current.length > 0).length
+                        ordered.filter(r => r.current.length > 0).length
                       ]
                     ].map(([label, value]) => (
                       <div
@@ -1465,9 +708,9 @@ export default function TechWatchlist() {
                               'Jobs',
                               'Previous period',
                               'Growth',
-                              'Average $/hr',
-                              'Average fixed $',
-                              'Average applicants',
+                              'Median $/hr',
+                              'Median fixed $',
+                              'Median applicants',
                               'Last scan'
                             ].map(h => (
                               <th
@@ -1556,7 +799,8 @@ export default function TechWatchlist() {
                                       hour: '2-digit',
                                       minute: '2-digit',
                                       second: '2-digit',
-                                      hour12: true
+                                      hour12: true,
+                                      timeZone: "Asia/Kolkata"
                                     })
                                     .toUpperCase()
                                 : 'Not scanned'}
@@ -1587,8 +831,11 @@ export default function TechWatchlist() {
                     {/* Selected Technology Header */}
 
                     <h2 className="text-xl font-bold">
-                      {selected} — Skill priorities
+                      {selected || 'Select a technology'} — Skill priorities
                     </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Search skills: {technologies.find(t => t.name === selected)?.aliases.join(', ') || '—'}
+                    </p>
 
                     <p className="mb-5 text-sm text-slate-500">
                       Keyword-based classification of {active?.current.length || 0}{' '}
@@ -1646,7 +893,7 @@ export default function TechWatchlist() {
                                 key={keyOf(e.job)}
                                 className="py-1"
                               >
-                                {e.job.title || 'Untitled job'}
+                                <JobTitle job={e.job} />
                               </div>
                             ))}
                           </details>
@@ -1655,7 +902,7 @@ export default function TechWatchlist() {
                     ) : (
                       <p className="text-sm text-slate-500">
                         No skill taxonomy configured for this technology.
-                        Add categories to INITIAL in the page code.
+                        Configure categories on the associated skill documents in MongoDB.
                       </p>
                     )}
 
@@ -1669,6 +916,7 @@ export default function TechWatchlist() {
                     </h3>
 
                     <div className="mt-2 max-h-80 overflow-auto">
+                      {ready && !active?.current.length && <p className="py-3 text-sm text-slate-500">No saved jobs for this selection and date range.</p>}
                       {active?.current.map(e => (
                         <div
                           key={keyOf(e.job)}
@@ -1678,7 +926,7 @@ export default function TechWatchlist() {
                           {/* Job Title */}
 
                           <p className="text-sm font-medium">
-                            {e.job.title || 'Untitled job'}
+                            <JobTitle job={e.job} />
                           </p>
 
                           {/* Job Description */}

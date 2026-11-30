@@ -736,12 +736,7 @@ async function tokenRequest(
             status:
                 response.status,
 
-            contentType,
-
-            startsWith:
-                raw
-                    .trim()
-                    .slice(0, 30)
+            contentType
         }
     );
 
@@ -1358,7 +1353,8 @@ export async function upworkGraphQL<
 >(
     query: string,
     variables:
-        Record<string, any> = {}
+        Record<string, any> = {},
+    options: { allowPartialSearch?: boolean } = {}
 ): Promise<T> {
 
     const response =
@@ -1384,6 +1380,12 @@ export async function upworkGraphQL<
             }
         );
 
+    if (response.status === 429) {
+        throw Object.assign(new Error("Upwork API error 429"), {
+            status: 429, retryAfter: response.headers.get("Retry-After")
+        });
+    }
+
     const raw =
         await response.text();
 
@@ -1405,44 +1407,27 @@ export async function upworkGraphQL<
         }
     }
 
-    if (
-        !response.ok
-    ) {
-
-        throw new Error(
-
-            data?.error_description ||
-
-            data?.message ||
-
-            data?.error ||
-
-            `Upwork API error ${response.status}`
-        );
+    if (!response.ok) {
+        const message = data?.error_description || data?.message || data?.error || "Request failed";
+        const error = new Error(`Upwork API error ${response.status}: ${String(message)}`);
+        Object.assign(error, { status: response.status, retryAfter: response.headers.get("Retry-After") });
+        throw error;
     }
-
-    if (
-        Array.isArray(
-            data?.errors
-        ) &&
-        data.errors.length
-    ) {
-
-        throw new Error(
-
-            data.errors
-
-                .map(
-                    (item: any) =>
-                        item?.message
-                )
-
-                .filter(Boolean)
-
-                .join(" | ") ||
-
-            "Upwork GraphQL error"
-        );
+    if (Array.isArray(data?.errors) && data.errors.length) {
+        const search = data?.data?.marketplaceJobPostingsSearch;
+        const recoverable = options.allowPartialSearch && Array.isArray(search?.edges) &&
+            typeof search?.pageInfo?.hasNextPage === "boolean" &&
+            (!search.pageInfo.hasNextPage || Boolean(search.pageInfo.endCursor)) &&
+            data.errors.every((item: any) => {
+                const path = item?.path;
+                return Array.isArray(path) && path[0] === "marketplaceJobPostingsSearch" &&
+                    path[1] === "edges" && typeof path[2] === "number" &&
+                    /non null|non-null|bubble up null/i.test(String(item?.message || ""));
+            });
+        if (!recoverable) {
+            throw new Error(data.errors.map((item: any) => item?.message).filter(Boolean).join(" | ") || "Upwork GraphQL error");
+        }
+        console.warn("[Watchlist] Partial GraphQL search response", data.errors.length);
     }
 
     return data as T;
