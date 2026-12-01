@@ -74,13 +74,13 @@ function isAuthorized(
 // Expose useful diagnostics without returning known credentials.
 function safeError(error: unknown): string {
     let message = error instanceof Error ? error.message : "Unknown analysis error";
-    for (const name of ["GROQ_API_KEY", "MONGODB_URI", "CRON_SECRET", "VERCEL_OIDC_TOKEN", "WATCHLIST_SESSION_COOKIE"]) {
+    for (const name of ["GEMINI_API_KEY", "MONGODB_URI", "CRON_SECRET", "VERCEL_OIDC_TOKEN", "WATCHLIST_SESSION_COOKIE"]) {
         const secret = process.env[name];
         if (secret && secret.length >= 8) message = message.split(secret).join("[REDACTED]");
     }
     return message
         .replace(/mongodb(?:\+srv)?:\/\/[^\s]+/gi, "[REDACTED DATABASE URI]")
-        .replace(/\bgsk_[\w-]+/g, "[REDACTED API KEY]")
+        .replace(/\bAIza[\w-]+/g, "[REDACTED API KEY]")
         .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [REDACTED]")
         .slice(0, 1000);
 }
@@ -189,19 +189,19 @@ export async function GET(req: NextRequest) {
     try {
 
         // ==========================================
-        // VERIFY GROQ CONFIGURATION
+        // VERIFY GEMINI CONFIGURATION
         // ==========================================
 
         if (
-            !process.env.GROQ_API_KEY?.trim() ||
-            process.env.GROQ_API_KEY.trim() === "[SENSITIVE]" ||
-            !process.env.GROQ_MODEL?.trim() ||
-            process.env.GROQ_MODEL.trim() === "[SENSITIVE]"
+            !process.env.GEMINI_API_KEY?.trim() ||
+            process.env.GEMINI_API_KEY.trim() === "[SENSITIVE]" ||
+            !process.env.GEMINI_MODEL?.trim() ||
+            process.env.GEMINI_MODEL.trim() === "[SENSITIVE]"
         ) {
 
             return reply({
                 success: false,
-                error: "Groq environment variables are missing."
+                error: "Gemini environment variables are missing."
             }, 503);
 
         }
@@ -214,7 +214,7 @@ export async function GET(req: NextRequest) {
         await connectDB();
 
         console.log(
-            "[Groq Analysis] Started",
+            "[Gemini Analysis] Started",
             {
                 days,
                 technology: selectedTechnology || "All",
@@ -428,7 +428,7 @@ export async function GET(req: NextRequest) {
         );
 
         console.log(
-            "[Groq Analysis] Tasks prepared",
+            "[Gemini Analysis] Tasks prepared",
             {
                 jobs: entries.length,
                 technologies: selectedTechnologies.length,
@@ -439,18 +439,18 @@ export async function GET(req: NextRequest) {
 
 
         // ==========================================
-        // RUN GROQ DAILY REPORTS
+        // RUN GEMINI DAILY REPORTS
         // ==========================================
 
         for (const task of selectedTasks) {
 
             // Soft time limit before starting another task.
-            // A single Groq report can still take longer.
+            // A single Gemini report can still take longer.
 
             if (Date.now() - startTime > 180000) {
 
                 console.log(
-                    "[Groq Analysis] Time budget reached."
+                    "[Gemini Analysis] Time budget reached."
                 );
 
                 break;
@@ -460,7 +460,7 @@ export async function GET(req: NextRequest) {
             try {
 
                 console.log(
-                    "[Groq Analysis] Processing",
+                    "[Gemini Analysis] Processing",
                     {
                         technology: task.technology,
                         date: task.date,
@@ -493,7 +493,7 @@ export async function GET(req: NextRequest) {
                 });
 
                 console.log(
-                    "[Groq Analysis] Report saved",
+                    "[Gemini Analysis] Report saved",
                     task.technology,
                     task.date
                 );
@@ -501,7 +501,7 @@ export async function GET(req: NextRequest) {
 
             } catch (error) {
                 const detail = safeError(error);
-                console.error("[Groq Analysis] Report failed", {
+                console.error("[Gemini Analysis] Report failed", {
                     technology: task.technology,
                     date: task.date,
                     error: detail
@@ -586,7 +586,7 @@ export async function GET(req: NextRequest) {
 
     } catch (error) {
         const detail = safeError(error);
-        console.error("[Groq Analysis] Cron failed", detail);
+        console.error("[Gemini Analysis] Cron failed", detail);
         return reply({
             success: false,
             error: process.env.NODE_ENV === "development"

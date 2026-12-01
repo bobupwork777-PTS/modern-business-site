@@ -144,7 +144,7 @@ function safeError(error: unknown): string {
         : "Unknown server error";
 
     const secrets = [
-        process.env.GROQ_API_KEY,
+        process.env.GEMINI_API_KEY,
         process.env.MONGODB_URI,
         process.env.CRON_SECRET,
         process.env.WATCHLIST_SESSION_COOKIE
@@ -375,7 +375,7 @@ export async function GET(req: NextRequest) {
 
 
 // ==========================================
-// POST - GENERATE DAILY GROQ ANALYSIS
+// POST - GENERATE DAILY GEMINI ANALYSIS
 // ==========================================
 
 export async function POST(req: NextRequest) {
@@ -561,10 +561,10 @@ export async function POST(req: NextRequest) {
 
 
         // ==========================================
-        // RUN GROQ ANALYSIS
+        // RUN GEMINI ANALYSIS
         // ==========================================
 
-        stage = "Groq daily analysis";
+        stage = "Gemini daily analysis";
 
         const report = await runDailyReport(
 
@@ -622,7 +622,7 @@ export async function POST(req: NextRequest) {
                     ? message
                     : "Analysis failed; check server logs"
 
-        }, stage === "Groq daily analysis" ? 502 : 500);
+        }, stage === "Gemini daily analysis" ? 502 : 500);
 
     }
 
