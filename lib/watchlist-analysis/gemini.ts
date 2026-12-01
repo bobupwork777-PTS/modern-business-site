@@ -435,7 +435,7 @@ export async function analyze(
             ) {
 
                 throw new Error(
-                    `Gemini daily quota exceeded — ${message}`
+                    `Gemini daily quota exceeded - ${message}`
                 );
 
             }
@@ -452,7 +452,7 @@ export async function analyze(
             ) {
 
                 throw new Error(
-                    `Gemini HTTP ${response.status}: ${code} — ${message}`
+                    `Gemini HTTP ${response.status}: ${code} - ${message}`
                 );
 
             }
@@ -470,7 +470,7 @@ export async function analyze(
             if (Date.now() + delay + 2000 >= deadline) {
 
                 throw new Error(
-                    `Gemini HTTP ${response.status}: retry after quota resets — ${message}`
+                    `Gemini HTTP ${response.status}: retry after quota resets - ${message}`
                 );
 
             }
@@ -494,7 +494,7 @@ export async function analyze(
     }
 
     // ==========================================
-    // CLASSIFY JOBS — 50 JOBS PER BATCH
+    // CLASSIFY JOBS - 50 JOBS PER BATCH
     // ==========================================
 
     const raw: Raw[] = [];
