@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import DailyAnalysisTable from './DailyAnalysisTable';
 type Technology = { _id: string; name: string; normalizedName: string; active: boolean; aliases: string[]; categories: { name: string; keywords: string[] }[] };
 
 // Group only skills that exist and are active in MongoDB.
@@ -89,14 +90,6 @@ const EMPTY: Store = {
 
 // Match keyword using regular expression
 
-function matches(text: string, phrase: string) {
-    return new RegExp(
-        '\\b' +
-        phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
-        '\\b',
-        'i'
-    ).test(text);
-}
 
 
 // Check whether a job is relevant to a technology
@@ -115,10 +108,6 @@ function getJobUrl(job: Job): string | null {
     return null;
 }
 
-function JobTitle({ job }: { job: Job }) {
-    const url = getJobUrl(job);
-    return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-600 hover:underline">{job.title || 'Untitled job'} ↗</a> : <span>{job.title || 'Untitled job'} <small className="text-slate-500">(link unavailable)</small></span>;
-}
 
 function keyOf(j: Job) {
     const url = getJobUrl(j);
@@ -171,7 +160,7 @@ function median(a: number[]) {
 // Extract jobs from different API response structures
 
 const btn =
-    'rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50';
+    'rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50';
 
 
 // ==========================================
@@ -391,29 +380,12 @@ export default function TechWatchlist() {
     // SELECTED TECHNOLOGY
     // ==========================================
 
-    const active = rows.find(r =>
-        r.stack === selected
-    );
+
 
 
     // ==========================================
     // SKILL PRIORITY CLASSIFICATION
     // ==========================================
-
-    const skills = (technologies.find(t => t.name === selected)?.categories || [])
-        .map(({ name, keywords: terms }) => ({
-            name,
-
-            jobs: (active?.current || []).filter(e =>
-                terms.some(t =>
-                    matches(`${e.job.title || ''} ${e.job.description || ''}`, t)
-                )
-            )
-        }))
-        .sort((a, b) =>
-            b.jobs.length - a.jobs.length
-        );
-
 
     // ==========================================
     // REFRESH SAVED JOBS
@@ -505,19 +477,19 @@ export default function TechWatchlist() {
     // JSX RETURN BLOCK STARTS HERE
     // ==========================================
     return (
-                <main className="min-h-screen bg-[#0f173b] px-4 pb-7 pt-32 text-slate-900 md:px-7 md:pt-24">
+                <main className="min-h-screen bg-[#0f173b] px-3 pb-5 pt-28 text-slate-900 md:px-5 md:pt-20">
 
                   {/* ==========================================
                       PAGE HEADER
                   ========================================== */}
 
-                  <header className="mb-6 flex flex-wrap items-center justify-between gap-4 text-white">
+                  <header className="mb-3 flex flex-wrap items-center justify-between gap-2 text-white">
                     <div>
                       <p className="text-sm font-bold tracking-widest text-[#76dc40]">
                         PHOENIX MARKET INTELLIGENCE
                       </p>
 
-                      <h1 className="mt-2 text-3xl font-bold">
+                      <h1 className="mt-1 text-2xl font-bold">
                         Tech Stack Watchlist
                       </h1>
 
@@ -539,7 +511,7 @@ export default function TechWatchlist() {
                       FILTERS AND ACTION BUTTONS
                   ========================================== */}
 
-                  <section className="mb-4 rounded-xl bg-white p-4">
+                  <section className="mb-3 rounded-lg bg-white p-3">
                     <div className="flex flex-wrap items-center gap-3">
 
                       {/* Date Range */}
@@ -547,7 +519,7 @@ export default function TechWatchlist() {
                       <select
                         value={days}
                         onChange={e => setDays(Number(e.target.value))}
-                        className="rounded-lg border p-2"
+                        className="rounded-lg border px-2 py-1.5"
                       >
                         <option value={2}>Last 2 days</option>
                         <option value={7}>Last 7 days</option>
@@ -586,7 +558,7 @@ export default function TechWatchlist() {
                             }
                           }}
                           placeholder="Add technology"
-                          className="min-w-0 rounded-lg border p-2"
+                          className="min-w-0 rounded-lg border px-2 py-1.5"
                         />
 
                         <button
@@ -601,7 +573,7 @@ export default function TechWatchlist() {
 
 
                     {/* Quick search: individual database skills; linked group selection */}
-                    <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span className="mr-1 text-xs text-slate-600">Quick search:</span>
                       <button type="button" disabled={busy || adding || !rawSkills.length}
                         onClick={() => {
@@ -624,7 +596,7 @@ export default function TechWatchlist() {
 
                     {/* Scan Status */}
 
-                    <p className="mt-3 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-slate-500">
                       {status ||
                         'Jobs are synchronized daily and stored in MongoDB.'}
                     </p>
@@ -637,7 +609,7 @@ export default function TechWatchlist() {
                       SUMMARY STATISTICS
                   ========================================== */}
 
-                  <section className="mb-4 grid gap-3 sm:grid-cols-3">
+                  <section className="mb-3 grid gap-2 sm:grid-cols-3">
                     {[
                       [
                         'Technologies tracked',
@@ -654,13 +626,13 @@ export default function TechWatchlist() {
                     ].map(([label, value]) => (
                       <div
                         key={label}
-                        className="rounded-xl bg-white p-5"
+                        className="rounded-lg bg-white px-4 py-3"
                       >
                         <p className="text-sm text-slate-500">
                           {label}
                         </p>
 
-                        <p className="mt-2 text-3xl font-bold text-[#0f173b]">
+                        <p className="mt-1 text-2xl font-bold text-[#0f173b]">
                           {value}
                         </p>
                       </div>
@@ -672,17 +644,17 @@ export default function TechWatchlist() {
                       TECHNOLOGY PERFORMANCE TABLE
                   ========================================== */}
 
-                  <section className="mb-4 rounded-xl bg-white p-4">
+                  <section className="mb-3 rounded-lg bg-white p-3">
 
                     {/* Section Header and Sorting */}
 
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <h2 className="text-lg font-bold">
                         Technology performance
                       </h2>
 
                       <select
-                        className="rounded-lg border p-2 text-sm"
+                        className="rounded-lg border px-2 py-1.5 text-sm"
                         value={sort}
                         onChange={e => setSort(e.target.value)}
                       >
@@ -697,7 +669,7 @@ export default function TechWatchlist() {
                     {/* Performance Table */}
 
                     <div className="overflow-x-auto">
-                      <table className="w-full whitespace-nowrap text-left text-sm">
+                      <table className="w-full whitespace-nowrap text-left text-xs">
 
                         {/* Table Header */}
 
@@ -708,14 +680,14 @@ export default function TechWatchlist() {
                               'Jobs',
                               'Previous period',
                               'Growth',
-                              'Median $/hr',
-                              'Median fixed $',
-                              'Median applicants',
+                              'Average $/hr',
+                              'Average fixed $',
+                              'Average applicants',
                               'Last scan'
                             ].map(h => (
                               <th
                                 key={h}
-                                className="p-3"
+                                className="px-3 py-2"
                               >
                                 {h}
                               </th>
@@ -738,7 +710,7 @@ export default function TechWatchlist() {
 
                               {/* Technology Name */}
 
-                              <td className="p-3 font-semibold text-blue-700">
+                              <td className="px-3 py-2 font-semibold text-blue-700">
                                 <button onClick={() => setSelected(r.stack)}>
                                   {r.stack}
                                 </button>
@@ -746,20 +718,20 @@ export default function TechWatchlist() {
 
                               {/* Current Jobs */}
 
-                              <td className="p-3">
+                              <td className="px-3 py-2">
                                 {r.current.length}
                               </td>
 
                               {/* Previous Period Jobs */}
 
-                              <td className="p-3">
+                              <td className="px-3 py-2">
                                 {r.previous}
                               </td>
 
                               {/* Growth Percentage */}
 
                               <td
-                                className={`p-3 ${
+                                className={`px-3 py-2 ${
                                   r.growth !== null && r.growth < 0
                                     ? 'text-red-600'
                                     : 'text-green-700'
@@ -772,24 +744,24 @@ export default function TechWatchlist() {
 
                               {/* Median Hourly Rate */}
 
-                              <td className="p-3">
+                              <td className="px-3 py-2">
                                 {r.rate?.toFixed(0) ?? '—'}
                               </td>
 
                               {/* Median Fixed Budget */}
 
-                              <td className="p-3">
+                              <td className="px-3 py-2">
                                 {r.fixed?.toFixed(0) ?? '—'}
                               </td>
 
                               {/* Median Applicants */}
 
-                              <td className="p-3">
+                              <td className="px-3 py-2">
                                 {r.applicants ?? '—'}
                               </td>
 
                               {/* Last Scan Date */}
-                              <td className="p-3 text-xs">
+                              <td className="px-3 py-2 text-xs">
                               {store.lastRun[r.stack]
                                 ? new Date(store.lastRun[r.stack])
                                     .toLocaleString('en-GB', {
@@ -814,7 +786,7 @@ export default function TechWatchlist() {
 
                     {/* Table Disclaimer */}
 
-                    <p className="mt-3 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-slate-500">
                       *Observed counts only; growth is unreliable until both periods
                       have consistent coverage. Budgets are advertised USD values,
                       not earnings. Applicants are not age-adjusted.
@@ -826,118 +798,14 @@ export default function TechWatchlist() {
                       TECHNOLOGY SKILL PRIORITIES
                   ========================================== */}
 
-                  <section className="rounded-xl bg-white p-5">
-
-                    {/* Selected Technology Header */}
-
-                    <h2 className="text-xl font-bold">
-                      {selected || 'Select a technology'} — Skill priorities
-                    </h2>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Search skills: {technologies.find(t => t.name === selected)?.aliases.join(', ') || '—'}
-                    </p>
-
-                    <p className="mb-5 text-sm text-slate-500">
-                      Keyword-based classification of {active?.current.length || 0}{' '}
-                      retrieved jobs. Jobs may count in multiple topics.
-                    </p>
-
-
-                    {/* Skill Categories */}
-
-                    {skills.length ? (
-                      skills.map((s, i) => (
-                        <div
-                          key={s.name}
-                          className="mb-4"
-                        >
-
-                          {/* Skill Name and Job Count */}
-
-                          <div className="mb-1 flex justify-between text-sm">
-                            <span className="font-medium">
-                              {i + 1}. {s.name}
-                            </span>
-
-                            <span>
-                              {s.jobs.length} jobs
-                            </span>
-                          </div>
-
-
-                          {/* Skill Demand Progress Bar */}
-
-                          <div className="h-2 rounded-full bg-slate-100">
-                            <div
-                              className="h-2 rounded-full bg-green-500"
-                              style={{
-                                width: `${
-                                  active?.current.length
-                                    ? (s.jobs.length / active.current.length) * 100
-                                    : 0
-                                }%`
-                              }}
-                            />
-                          </div>
-
-
-                          {/* Matching Jobs */}
-
-                          <details className="mt-1 text-xs text-slate-600">
-                            <summary className="cursor-pointer">
-                              View matching jobs
-                            </summary>
-
-                            {s.jobs.map(e => (
-                              <div
-                                key={keyOf(e.job)}
-                                className="py-1"
-                              >
-                                <JobTitle job={e.job} />
-                              </div>
-                            ))}
-                          </details>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-sm text-slate-500">
-                        No skill taxonomy configured for this technology.
-                        Configure categories on the associated skill documents in MongoDB.
-                      </p>
-                    )}
-
-
-                    {/* ==========================================
-                        RETRIEVED JOBS
-                    ========================================== */}
-
-                    <h3 className="mt-6 font-bold">
-                      Retrieved jobs
-                    </h3>
-
-                    <div className="mt-2 max-h-80 overflow-auto">
-                      {ready && !active?.current.length && <p className="py-3 text-sm text-slate-500">No saved jobs for this selection and date range.</p>}
-                      {active?.current.map(e => (
-                        <div
-                          key={keyOf(e.job)}
-                          className="border-b py-3"
-                        >
-
-                          {/* Job Title */}
-
-                          <p className="text-sm font-medium">
-                            <JobTitle job={e.job} />
-                          </p>
-
-                          {/* Job Description */}
-
-                          <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                            {e.job.description}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
+                  <DailyAnalysisTable
+                    key={`${selected}-${days}`}
+                    technology={selected}
+                    aliases={technologies.find(t => t.name === selected)?.aliases || []}
+                    days={days}
+                    entries={store.entries}
+                    refreshKey={store.entries}
+                  />
 
                 </main>
               );
