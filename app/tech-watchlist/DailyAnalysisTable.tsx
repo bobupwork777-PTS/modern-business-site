@@ -180,13 +180,13 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
                                             {(() => {
                                                 const max = Math.max(1, ...visible.map(c => c.jobCount));
                                                 const step = Math.max(1, Math.ceil(max / 4));
-                                                const ceiling = Math.ceil(max / step) * step;
+                                                const ceiling = Math.ceil((max + Math.max(1, max * 0.15)) / step) * step;
                                                 const ticks = Array.from({length: ceiling / step + 1}, (_, i) => i * step);
-                                                return <div className="relative pl-9" style={{minWidth: Math.max(280, visible.length * 72 + 36)}}>
-                                                    <div className="relative h-28 border-b border-l border-slate-300">
+                                                return <div className="relative pl-9 pt-3" style={{minWidth: Math.max(280, visible.length * 72 + 36)}}>
+                                                    <div className="relative h-32 border-b border-l border-slate-300">
                                                         {ticks.map(tick => <div key={tick} className="pointer-events-none absolute inset-x-0 border-t border-slate-100" style={{bottom: `${tick / ceiling * 100}%`}}><span className="absolute right-full mr-2 -translate-y-1/2 text-[10px] tabular-nums text-slate-500">{tick}</span></div>)}
                                                         <div className="absolute inset-0 grid gap-2 px-2" style={{gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))`}}>
-                                                            {visible.map(c => <div key={c.name} className="relative flex h-full items-end justify-center" title={`${c.name}: ${c.jobCount} matching jobs (${c.percentage}%)`}><div className={`relative w-3/5 max-w-12 rounded-t ${selectedSkills[row.date] === c.name ? 'bg-blue-600' : 'bg-green-500'}`} style={{height: `${c.jobCount / ceiling * 100}%`}}><span className="absolute inset-x-0 bottom-full mb-0.5 text-center text-xs font-semibold tabular-nums">{c.jobCount}</span></div></div>)}
+                                                            {visible.map(c => <div key={c.name} className="relative flex h-full items-end justify-center" title={`${c.name}: ${c.jobCount} matching jobs (${c.percentage}%)`}><div className={`relative w-3/5 max-w-12 rounded-t ${selectedSkills[row.date] === c.name ? 'bg-blue-600' : 'bg-green-500'}`} style={{height: `${c.jobCount / ceiling * 100}%`}}><span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap text-center text-xs font-semibold tabular-nums leading-none">{c.jobCount}</span></div></div>)}
                                                         </div>
                                                     </div>
                                                     <div className="grid gap-2 px-2 pt-2" style={{gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))`}}>{visible.map(c => <div key={c.name} className="break-words text-center text-[11px] leading-4 text-slate-600">{c.name}</div>)}</div>
