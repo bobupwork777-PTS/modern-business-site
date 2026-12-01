@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
         if (!technology || technology.length > 100 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < oldest || date > dateKey(now)) return reply({ success: false, error: 'Invalid technology or date' }, 400);
         const start = new Date(`${date}T00:00:00+05:30`);
         if (!Number.isFinite(start.getTime()) || dateKey(start) !== date) return reply({ success: false, error: 'Invalid date' }, 400);
-        if (![process.env.GROQ_API_KEY, process.env.GROQ_MODEL].every(v => v?.trim() && v.trim() !== '[SENSITIVE]')) return reply({ success: false, error: 'Groq environment variables are missing' }, 503);
+        if (![process.env.GEMINI_API_KEY, process.env.GEMINI_MODEL].every(v => v?.trim() && v.trim() !== '[SENSITIVE]')) return reply({ success: false, error: 'Gemini environment variables are missing' }, 503);
         const end = new Date(Math.min(start.getTime() + 86400000, now.getTime()));
         const docs = await WatchlistJob.find({ publishedDateTime: { $gte: start, $lt: end } }).select({ _id: 0, upworkJobId: 1, ciphertext: 1, url: 1, title: 1, description: 1, publishedDateTime: 1, createdDateTime: 1, hourlyBudgetMin: 1, hourlyBudgetMax: 1, amount: 1, skillGroups: 1 }).lean();
         const entries: Entry[] = docs.map(document => {
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
         return reply({ success: true, report });
     } catch (error) {
         console.error('[Manual Watchlist Analysis]', error instanceof Error ? error.name : 'Unknown error');
-        return reply({ success: false, error: 'Analysis failed. Check Groq and server logs.' }, 502);
+        return reply({ success: false, error: 'Analysis failed. Check Gemini and server logs.' }, 502);
     } finally {
         if (lock) {
             try { await mongoose.connection.db!.collection<{ _id: string; owner: string }>('watchlist_manual_analysis_locks').deleteOne({ _id: lock.key, owner: lock.owner }); } catch { /* lease expires automatically for subsequent requests */ }

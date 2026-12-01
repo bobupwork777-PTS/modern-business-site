@@ -99,7 +99,7 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
     function exportCSV() {
         const headers = ['Technology', 'Date (IST)', 'Total jobs (category sum)', 'Unique jobs that day', 'Average USD/hr', 'Average fixed USD', 'Analysis report', 'Report status', 'Jobs covered by report', 'Matching job titles and links'];
         const records = rows.map(row => [technology, row.date, categoryTotal(row.report), row.totalJobs, row.averageHourly, row.averageFixed,
-            row.report?.categories.map((c, i) => `${i + 1}. ${c.name}: ${c.jobCount} jobs (${c.percentage}%)`).join('\n') || 'Awaiting Groq analysis',
+            row.report?.categories.map((c, i) => `${i + 1}. ${c.name}: ${c.jobCount} jobs (${c.percentage}%)`).join('\n') || 'Awaiting Gemini analysis',
             !row.report ? 'Pending' : row.report.totalJobs !== row.totalJobs ? 'Job count changed' : row.date === dateKey(new Date()) ? 'Provisional' : 'Analyzed',
             row.report?.totalJobs ?? '',
             row.report?.categories.map(c => `${c.name}:\n${c.jobIds.map(id => { const j = entries[id]?.job; return j ? `${j.title || 'Untitled job'}${jobUrl(j) ? ' | ' + jobUrl(j) : ''}` : id; }).join('\n')}`).join('\n\n') || ''
@@ -125,7 +125,7 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
                 </div>
             </div>
             {progress && <p role="status" className="mb-3 text-sm text-blue-700">{progress}</p>}
-            {loading && <p className="text-sm text-slate-500">Loading saved Groq reports…</p>}
+            {loading && <p className="text-sm text-slate-500">Loading saved AI reports…</p>}
             {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
             <OverallAnalysis key={`${technology}:${days}`} technology={technology} days={days} entries={entries} refreshKey={refreshKey} />
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -148,7 +148,7 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
                                 <td className="px-3 py-2 tabular-nums">{usd(row.averageHourly)}</td>
                                 <td className="px-3 py-2 tabular-nums">{usd(row.averageFixed)}</td>
                                 <td className="px-3 py-2">
-                                    {row.report ? <div className="flex items-center justify-between gap-3"><div className="min-w-0"><span className="text-xs font-medium text-green-700">{categories.length} skills</span>{stale && <span className="ml-2 text-xs text-amber-700">Refresh needed</span>}<p className="max-w-[380px] truncate text-xs text-slate-500">{categories.slice(0,2).map(c => c.name).join(' · ')}</p></div></div> : <span className="text-xs text-slate-500">{loading ? 'Loading…' : 'Awaiting Groq analysis'}</span>}
+                                    {row.report ? <div className="flex items-center justify-between gap-3"><div className="min-w-0"><span className="text-xs font-medium text-green-700">{categories.length} skills</span>{stale && <span className="ml-2 text-xs text-amber-700">Refresh needed</span>}<p className="max-w-[380px] truncate text-xs text-slate-500">{categories.slice(0,2).map(c => c.name).join(' · ')}</p></div></div> : <span className="text-xs text-slate-500">{loading ? 'Loading…' : 'Awaiting Gemini analysis'}</span>}
                                 </td>
                             </tr>
                             {row.report && <tr className="border-b border-slate-200 bg-slate-50"><td colSpan={5} className="px-4 py-3">

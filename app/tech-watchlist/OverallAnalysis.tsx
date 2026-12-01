@@ -37,7 +37,7 @@ export default function OverallAnalysis({ technology, days, entries, refreshKey 
             const res = await fetch('/api/watchlist/analysis/overall', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ technology, days }), signal: controller.signal });
             if (res.status === 409) {
                 // Another request holds the server-side analysis lease.
-                // Read-only polling never starts additional Groq requests.
+                // Read-only polling never starts additional Gemini requests.
                 setWaiting(true);
                 const query = new URLSearchParams({ technology, days: String(days) });
                 const deadline = Date.now() + 370000;
@@ -75,13 +75,13 @@ export default function OverallAnalysis({ technology, days, entries, refreshKey 
         </div>
         {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
         {loading && <p className="text-sm text-slate-500">Loading overall analysis…</p>}
-        {running && <p role="status" className="mb-3 text-sm text-blue-700">{waiting ? 'An analysis is already running or its temporary lock has not expired. Checking for a saved report every 5 seconds.' : 'Groq is classifying the selected job set. Keep this page open.'}</p>}
+        {running && <p role="status" className="mb-3 text-sm text-blue-700">{waiting ? 'An analysis is already running or its temporary lock has not expired. Checking for a saved report every 5 seconds.' : 'Gemini is classifying the selected job set. Keep this page open.'}</p>}
         {!loading && !report && !running && <p className="text-sm text-slate-500">{total === 0 ? 'No saved jobs for this period.' : 'No current overall report. Click Generate Overall Analysis.'}</p>}
         {report && <div className="grid gap-x-5 gap-y-2 lg:grid-cols-2">{topSkills.map((c,i) => <div key={c.name} className="rounded-md border border-slate-200 bg-white p-2.5">
             <div className="flex justify-between gap-2 text-xs"><span className="font-medium">{i+1}. {c.name}</span><span>{c.jobCount} jobs ({c.percentage}%)</span></div>
             <div className="mt-1 h-1.5 rounded-full bg-slate-200"><div className="h-1.5 rounded-full bg-green-500" style={{ width: `${Math.max(0,Math.min(100,c.percentage))}%` }} /></div>
             <details className="mt-1 text-xs text-slate-600"><summary className="cursor-pointer hover:text-blue-600">View matching jobs</summary><div className="max-h-60 overflow-auto">{c.jobIds.map(id => { const job = entries[id]?.job; const url = job && jobUrl(job); return <div key={id} className="border-b py-2">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">{job?.title || 'Untitled job'} ↗</a> : <span>{job?.title || 'Job details unavailable'}</span>}</div>; })}</div></details>
         </div>)}</div>}
-        {report && <p className="mt-2 text-xs text-slate-500">Powered by Groq · {report.model} · {new Date(report.analyzedAt).toLocaleString('en-GB', {timeZone:'Asia/Kolkata'})} · Jobs can appear in multiple categories.</p>}
+        {report && <p className="mt-2 text-xs text-slate-500">AI model: · {report.model} · {new Date(report.analyzedAt).toLocaleString('en-GB', {timeZone:'Asia/Kolkata'})} · Jobs can appear in multiple categories.</p>}
     </section>;
 }
