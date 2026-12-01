@@ -71,7 +71,7 @@ export default function OverallAnalysis({ technology, days, entries, refreshKey 
             <button type="button" onClick={generate} disabled={loading || running || total === 0} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">{waiting ? 'Checking existing analysis…' : running ? 'Analyzing all jobs…' : 'Generate Overall Analysis'}</button>
         </div>
         <div className="mb-3 grid gap-2 sm:grid-cols-3">
-            {[['Total jobs', total ?? '—'], ['Top skills shown', report ? topSkills.length : '—'], ['Analysis coverage', report && report.totalJobs ? `${(covered / report.totalJobs * 100).toFixed(1)}%` : '—']].map(([label,value]) => <div key={label} className="rounded-md bg-white px-3 py-2"><p className="text-xs text-slate-500">{label}</p><p className="mt-0.5 text-lg font-bold">{value}</p></div>)}
+            {[['Total jobs', total ?? '-'], ['Top skills shown', report ? topSkills.length : '-'], ['Analysis coverage', report && report.totalJobs ? `${(covered / report.totalJobs * 100).toFixed(1)}%` : '-']].map(([label,value]) => <div key={label} className="rounded-md bg-white px-3 py-2"><p className="text-xs text-slate-500">{label}</p><p className="mt-0.5 text-lg font-bold">{value}</p></div>)}
         </div>
         {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
         {loading && <p className="text-sm text-slate-500">Loading overall analysis…</p>}

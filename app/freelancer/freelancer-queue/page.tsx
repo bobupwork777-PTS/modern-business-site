@@ -16,9 +16,9 @@ type Job = {
 };
 
 function formatDate(value?: string) {
-  if (!value) return "—";
+  if (!value) return "-";
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? "-" : d.toLocaleString();
 }
 
 export default function FreelancerQueuePage() {
@@ -109,26 +109,26 @@ export default function FreelancerQueuePage() {
                 {job.isPreviousClient && <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded text-xs">Previous Client</span>}
                 {job.isFeatured && <span className="block bg-yellow-100 text-yellow-700 px-2 py-1 rounded text-xs mt-2">Featured</span>}
                 {job.applied && <span className="block bg-green-100 text-green-700 px-2 py-1 rounded text-xs mt-2">Applied</span>}
-                {!job.isPreviousClient && !job.isFeatured && !job.applied && "—"}
+                {!job.isPreviousClient && !job.isFeatured && !job.applied && "-"}
               </td>
               <td className="p-3 font-semibold min-w-[220px]">{job.title}</td>
-              <td className="p-3">{job.url ? <a href={job.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline whitespace-nowrap">View Job</a> : "—"}</td>
-              <td className="p-3 min-w-[350px] max-w-[450px] text-gray-600"><p className="line-clamp-4">{job.description || "—"}</p></td>
-              <td className="p-3">{job.country || "—"}</td>
+              <td className="p-3">{job.url ? <a href={job.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline whitespace-nowrap">View Job</a> : "-"}</td>
+              <td className="p-3 min-w-[350px] max-w-[450px] text-gray-600"><p className="line-clamp-4">{job.description || "-"}</p></td>
+              <td className="p-3">{job.country || "-"}</td>
               <td className="p-3 text-xs whitespace-nowrap">
-                <p>Posted: {job.rawJob?.client?.totalPostedJobs ?? "—"}</p>
-                <p>Spent: {job.rawJob?.client?.totalSpent?.displayValue || "—"}</p>
-                <p>Hires: {job.rawJob?.client?.totalHires ?? "—"}</p>
+                <p>Posted: {job.rawJob?.client?.totalPostedJobs ?? "-"}</p>
+                <p>Spent: {job.rawJob?.client?.totalSpent?.displayValue || "-"}</p>
+                <p>Hires: {job.rawJob?.client?.totalHires ?? "-"}</p>
                 <p>{job.rawJob?.client?.verificationStatus || "Verification unknown"}</p>
               </td>
-              <td className="p-3 whitespace-nowrap">{job.budget || "—"}</td>
+              <td className="p-3 whitespace-nowrap">{job.budget || "-"}</td>
               <td className="p-3 text-xs whitespace-nowrap">{formatDate(job.publishedDateTime)}</td>
               <td className="p-3 text-xs whitespace-nowrap">{formatDate(job.createdAt)}</td>
               <td className="p-3 text-xs whitespace-nowrap">
-                <p>Bids: {job.rawJob?.totalApplicants ?? "—"}</p>
-                <p>Interview: {job.rawJob?.activity?.totalInvitedToInterview ?? "—"}</p>
-                <p>Invites: {job.rawJob?.activity?.invitesSent ?? "—"}</p>
-                <p>Unanswered: {job.rawJob?.activity?.totalUnansweredInvites ?? "—"}</p>
+                <p>Bids: {job.rawJob?.totalApplicants ?? "-"}</p>
+                <p>Interview: {job.rawJob?.activity?.totalInvitedToInterview ?? "-"}</p>
+                <p>Invites: {job.rawJob?.activity?.invitesSent ?? "-"}</p>
+                <p>Unanswered: {job.rawJob?.activity?.totalUnansweredInvites ?? "-"}</p>
               </td>
               <td className="p-3">
                 <button type="button" onClick={() => void generateProposal(job)} className="bg-blue-600 text-white px-3 py-2 rounded text-xs mb-2 whitespace-nowrap">AI Proposal</button>

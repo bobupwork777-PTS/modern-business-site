@@ -5,6 +5,9 @@ import { groupDays, dailyBudgets, jobUrl, dateKey, groupName } from '@/lib/watch
 import OverallAnalysis from './OverallAnalysis';
 import type { Entry, Report } from '@/lib/watchlist-analysis/shared';
 
+type SortKey = 'date' | 'matches' | 'unique' | 'hourly' | 'fixed';
+type SortDirection = 'asc' | 'desc';
+
 type Props = { technology: string; aliases: string[]; days: number; entries: Record<string, Entry>; refreshKey: unknown };
 function csvCell(value: unknown) {
     let text = value == null ? '' : String(value);
@@ -17,9 +20,13 @@ function categoryTotal(report?: Report): number | null {
     return report ? report.categories.reduce((sum, category) => sum + category.jobCount, 0) : null;
 }
 
-const usd = (n: number | null) => n == null ? '—' : `$${n.toFixed(2)}`;
+const usd = (n: number | null) => n == null ? '-' : `$${n.toFixed(2)}`;
 
 export default function DailyAnalysisTable({ technology, aliases, days, entries, refreshKey }: Props) {
+    const [sort, setSort] = useState<{ key: SortKey; direction: SortDirection }>({ key: 'date', direction: 'desc' });
+    function toggleSort(key: SortKey) {
+        setSort(prev => ({ key, direction: prev.key === key && prev.direction === 'desc' ? 'asc' : 'desc' }));
+    }
     const [reports, setReports] = useState<Report[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -60,8 +67,28 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
             if (old) old.report = report;
             else map.set(report.analysisDate, { date: report.analysisDate, totalJobs: report.totalJobs, averageHourly: report.averageHourly, averageFixed: report.averageFixed, report });
         }
-        return [...map.values()].sort((a, b) => b.date.localeCompare(a.date));
-    }, [groups, reports, technology]);
+        const values = [...map.values()];
+        const numericValue = (row: typeof values[number]): number | null => {
+            switch (sort.key) {
+                case 'matches': return categoryTotal(row.report);
+                case 'unique': return row.totalJobs;
+                case 'hourly': return row.averageHourly;
+                case 'fixed': return row.averageFixed;
+                default: return null;
+            }
+        };
+        const direction = sort.direction === 'asc' ? 1 : -1;
+        return values.sort((a, b) => {
+            if (sort.key === 'date') return direction * a.date.localeCompare(b.date);
+            const av = numericValue(a), bv = numericValue(b);
+            // Missing budgets or analysis results always appear last.
+            const aMissing = av == null || !Number.isFinite(av);
+            const bMissing = bv == null || !Number.isFinite(bv);
+            if (aMissing !== bMissing) return aMissing ? 1 : -1;
+            if (av != null && bv != null && !aMissing && !bMissing && av !== bv) return direction * (av - bv);
+            return b.date.localeCompare(a.date);
+        });
+    }, [groups, reports, technology, sort]);
 
     async function manualAnalysis() {
         if (lock.current || !technology || !groups.length || loading) return;
@@ -75,7 +102,7 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
             // Request one day at a time to avoid oversized function executions.
             for (const group of groups) {
                 if (controller.signal.aborted) break;
-                setProgress(`Analyzing ${completed + 1}/${groups.length} — ${group.date}…`);
+                setProgress(`Analyzing ${completed + 1}/${groups.length} - ${group.date}…`);
                 const response = await fetch('/api/watchlist/analysis/manual', {
                     method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ technology, date: group.date }), signal: controller.signal
@@ -115,8 +142,8 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
         <section className="rounded-xl bg-white p-4">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 className="text-lg font-bold">{technology || 'Select a technology'} — Skill priorities</h2>
-                    <p className="mt-1 text-xs text-slate-500">Search skills: {aliases.join(', ') || '—'}</p>
+                    <h2 className="text-lg font-bold">{technology || 'Select a technology'} - Skill priorities</h2>
+                    <p className="mt-1 text-xs text-slate-500">Search skills: {aliases.join(', ') || '-'}</p>
                     <p className="text-sm text-slate-500">Daily AI-based classification of retrieved jobs. Jobs may count in multiple topics.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -135,7 +162,25 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
                 <table className="w-full min-w-[820px] text-left text-sm">
                     <thead className="sticky top-0 z-10 bg-[#0F173B] text-xs text-white">
                         <tr className="border-b border-[#263252] bg-[#0F173B] text-white">
-                            {['Date', 'Skill matches / unique jobs', 'Avg. $/hr', 'Avg. fixed $', 'Analysis report'].map(h => <th key={h} scope="col" className="px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr></thead>
+                            {([
+                                { label: 'Date', key: 'date' },
+                                { label: 'Skill matches / unique jobs', key: 'matches' },
+                                { label: 'Avg. $/hr', key: 'hourly' },
+                                { label: 'Avg. fixed $', key: 'fixed' },
+                                { label: 'Analysis report', key: null }
+                            ] as { label: string; key: SortKey | null }[]).map(({ label, key }) => {
+                                const active = key === sort.key || (key === 'matches' && sort.key === 'unique');
+                                const sortButton = (field: SortKey, text: string) => (
+                                    <button type="button" onClick={() => toggleSort(field)}
+                                        title={`Sort by ${text}`}
+                                        className={`inline-flex items-center gap-1 rounded-sm hover:text-[#76dc40] focus-visible:outline-2 focus-visible:outline-white ${sort.key === field ? 'text-[#76dc40]' : 'text-white'}`}>
+                                        {text}<span aria-hidden="true">{sort.key === field ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                                    </button>
+                                );
+                                return <th key={label} scope="col" aria-sort={key ? (active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none') : undefined} className="px-3 py-2.5 whitespace-nowrap">
+                                    {key === 'matches' ? <div className="flex items-center gap-1.5">{sortButton('matches', 'Skill matches')}<span aria-hidden="true">/</span>{sortButton('unique', 'unique jobs')}</div> : key ? sortButton(key, label) : label}
+                                </th>;
+                            })}</tr></thead>
                     <tbody>{rows.map(row => {
                         const categories = [...(row.report?.categories || [])].sort((a,b) => b.jobCount-a.jobCount || a.name.localeCompare(b.name));
                         const all = showAllSkills.includes(row.date);
@@ -144,7 +189,7 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
                         return <DailyRows key={row.date}>
                             <tr className="border-y border-[#C7D7ED] bg-[#E0EAF8] text-[#0F173B] transition-colors hover:bg-[#D4E2F5]">
                                 <td className="whitespace-nowrap px-3 py-2 font-bold text-[#0F173B]">{row.date.split('-').reverse().join('-')}{row.date === dateKey(new Date()) && <span className="ml-2 text-[10px] font-normal text-slate-500">Provisional</span>}</td>
-                                <td className="px-3 py-2 tabular-nums"><strong>{categoryTotal(row.report) ?? '—'}</strong><span className="text-slate-500"> / {row.totalJobs}</span></td>
+                                <td className="px-3 py-2 tabular-nums"><strong>{categoryTotal(row.report) ?? '-'}</strong><span className="text-slate-500"> / {row.totalJobs}</span></td>
                                 <td className="px-3 py-2 tabular-nums">{usd(row.averageHourly)}</td>
                                 <td className="px-3 py-2 tabular-nums">{usd(row.averageFixed)}</td>
                                 <td className="px-3 py-2">
@@ -201,7 +246,7 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
                                             if (!skill) return null;
                                             return <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50/40 p-3">
                                                 <div className="mb-2 flex items-center justify-between gap-2">
-                                                    <h5 className="text-sm font-semibold">{skill.name} — {skill.jobCount} matching {skill.jobCount === 1 ? 'job' : 'jobs'}</h5>
+                                                    <h5 className="text-sm font-semibold">{skill.name} - {skill.jobCount} matching {skill.jobCount === 1 ? 'job' : 'jobs'}</h5>
                                                     <button type="button" className="text-xs text-blue-700 hover:underline" onClick={() => setSelectedSkills(prev => ({...prev, [row.date]: ''}))}>Close</button>
                                                 </div>
                                                 <div className="max-h-52 overflow-auto" aria-label={`${skill.name} matching jobs`}>

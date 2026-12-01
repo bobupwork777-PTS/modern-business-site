@@ -738,26 +738,26 @@ export default function TechWatchlist() {
                                 }`}
                               >
                                 {r.growth === null
-                                  ? '—'
+                                  ? '-'
                                   : `${r.growth.toFixed(1)}%`}
                               </td>
 
                               {/* Median Hourly Rate */}
 
                               <td className="px-3 py-2">
-                                {r.rate?.toFixed(0) ?? '—'}
+                                {r.rate?.toFixed(0) ?? '-'}
                               </td>
 
                               {/* Median Fixed Budget */}
 
                               <td className="px-3 py-2">
-                                {r.fixed?.toFixed(0) ?? '—'}
+                                {r.fixed?.toFixed(0) ?? '-'}
                               </td>
 
                               {/* Median Applicants */}
 
                               <td className="px-3 py-2">
-                                {r.applicants ?? '—'}
+                                {r.applicants ?? '-'}
                               </td>
 
                               {/* Last Scan Date */}
