@@ -3,6 +3,7 @@
 import { Fragment as DailyRows, useEffect, useMemo, useRef, useState } from 'react';
 import { groupDays, dailyBudgets, jobUrl, dateKey, groupName } from '@/lib/watchlist-analysis/shared';
 import OverallAnalysis from './OverallAnalysis';
+import AnalysisLoader from './AnalysisLoader';
 import type { Entry, Report } from '@/lib/watchlist-analysis/shared';
 
 type SortKey = 'date' | 'matches' | 'unique' | 'hourly' | 'fixed';
@@ -28,7 +29,7 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
         setSort(prev => ({ key, direction: prev.key === key && prev.direction === 'desc' ? 'asc' : 'desc' }));
     }
     const [reports, setReports] = useState<Report[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [running, setRunning] = useState(false);
     const [progress, setProgress] = useState('');
@@ -151,8 +152,9 @@ export default function DailyAnalysisTable({ technology, aliases, days, entries,
                     <button type="button" disabled={!technology || !rows.length || loading || running} onClick={exportCSV} className="rounded-lg border border-green-600 px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50">Export to CSV</button>
                 </div>
             </div>
-            {progress && <p role="status" className="mb-3 text-sm text-blue-700">{progress}</p>}
-            {loading && <p className="text-sm text-slate-500">Loading saved AI reports…</p>}
+            {loading && technology && <div className="mb-4"><AnalysisLoader title="Loading Daily Analysis" description={`Retrieving saved AI reports for ${technology}.`} /></div>}
+            {running && <div className="mb-4"><AnalysisLoader title="Generating Daily Analysis" description={progress || `Analyzing jobs for ${technology}...`} /></div>}
+            {!running && progress && <p role="status" className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-700">{progress}</p>}
             {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
             <OverallAnalysis key={`${technology}:${days}`} technology={technology} days={days} entries={entries} refreshKey={refreshKey} />
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
