@@ -207,6 +207,27 @@ export default function TechWatchlist() {
         setSort(old => ({ key, direction: old.key === key ? (old.direction === 'asc' ? 'desc' : 'asc') : (key === 'technology' || key === 'applicants' ? 'asc' : 'desc') }));
     }
     const scanLock = useRef(false);
+    const reportRef = useRef<HTMLElement | null>(null);
+    const [reportNavigation, setReportNavigation] = useState(0);
+
+    function openTechnologyReport(technology: string) {
+        if (!ready || scanLock.current || addLock.current || removeLock.current) return;
+        setSelected(technology);
+        setReportNavigation(value => value + 1);
+    }
+
+    // Scroll only after React has rendered the selected technology's report.
+    // The counter also allows repeated clicks on the same technology.
+    useEffect(() => {
+        if (!reportNavigation) return;
+        const frame = requestAnimationFrame(() => {
+            reportRef.current?.scrollIntoView({
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                block: 'start'
+            });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [reportNavigation]);
 
     async function fetchHistory(): Promise<Pick<Store, 'entries' | 'lastRun'>> {
         const entries: Record<string, Entry> = {};
@@ -810,7 +831,7 @@ export default function TechWatchlist() {
                           {ordered.map(r => (
                             <tr
                               key={r.stack}
-                              onClick={() => { if (!removeLock.current) setSelected(r.stack); }}
+                              onClick={() => openTechnologyReport(r.stack)}
                               className={`cursor-pointer border-b hover:bg-blue-50 ${
                                 selected === r.stack ? 'bg-blue-50' : ''
                               }`}
@@ -819,9 +840,18 @@ export default function TechWatchlist() {
                               {/* Technology Name */}
 
                               <td className="px-3 py-2 font-semibold text-blue-700">
-                                <button onClick={() => { if (!removeLock.current) setSelected(r.stack); }}>
+                                <a
+                                  href="#overall-job-analysis"
+                                  aria-label={`View Overall Job Analysis Report for ${r.stack}`}
+                                  className="hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+                                  onClick={event => {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    openTechnologyReport(r.stack);
+                                  }}
+                                >
                                   {r.stack}
-                                </button>
+                                </a>
                               </td>
 
                               {/* Current Jobs */}
@@ -907,7 +937,12 @@ export default function TechWatchlist() {
                   ========================================== */}
 
                   {selected && (
-                    <section className="mb-3 rounded-lg bg-white p-3">
+                    <section
+                      id="overall-job-analysis"
+                      ref={reportRef}
+                      aria-label={`${selected} Overall Job Analysis Report`}
+                      className="mb-3 scroll-mt-28 rounded-lg bg-white p-3 md:scroll-mt-24"
+                    >
                       <h2 className="mb-3 text-lg font-bold">
                         {selected} - Skill priorities
                       </h2>
