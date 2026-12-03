@@ -632,7 +632,6 @@ export default function TechWatchlist() {
                         <option value={2}>Last 2 days</option>
                         <option value={7}>Last 7 days</option>
                         <option value={30}>Last 30 days</option>
-                        <option value={90}>Last 90 days</option>
                       </select>
 
                       {/* Manual full scan, using the scheduler's configuration */}
