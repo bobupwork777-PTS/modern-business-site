@@ -179,7 +179,7 @@ export default function TechWatchlist() {
     const [initialLoading, setInitialLoading] = useState(true);
     const [loadingMessage, setLoadingMessage] = useState("Connecting to the database...");
     const [reload, setReload] = useState(0);
-    const [days, setDays] = useState(30);
+    const [days, setDays] = useState(7);
     const [selected, setSelected] = useState('');
     const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
     const [rawSkills, setRawSkills] = useState<Technology[]>([]);
