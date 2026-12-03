@@ -82,14 +82,14 @@ export default function OverallAnalysis({ technology, days, entries, refreshKey 
 
     if (!technology) return null;
     const covered = report ? new Set(report.categories.flatMap(c => c.jobIds)).size : 0;
-    const topSkills = [...(report?.categories || [])].filter(c => c.jobCount > 0 && !/^other\s*\/\s*unclear$/i.test(c.name.trim())).sort((a,b) => b.jobCount-a.jobCount || a.name.localeCompare(b.name)).slice(0,5);
+    const topSkills = [...(report?.categories || [])].filter(c => c.jobCount > 0 && !/^other\s*\/\s*unclear$/i.test(c.name.trim())).sort((a,b) => b.jobCount-a.jobCount || a.name.localeCompare(b.name)).slice(0,10);
     const coverage = report && report.totalJobs > 0 ? `${(covered / report.totalJobs * 100).toFixed(1)}%` : '-';
     const isBusy = loading || running;
 
     return (
         <section aria-busy={isBusy} className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div><h3 className="text-lg font-bold text-[#0F173B]">Overall Job Analysis Report</h3><p className="mt-1 text-xs text-slate-500">{technology} · Last {days} days · Top 5 skills</p></div>
+                <div><h3 className="text-lg font-bold text-[#0F173B]">Overall Job Analysis Report</h3><p className="mt-1 text-xs text-slate-500">{technology} · Last {days} days · Top 10 skills</p></div>
                 <button type="button" onClick={generate} disabled={isBusy || total === 0} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F173B] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">
                     {isBusy && <span aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none rounded-full border-2 border-white/30 border-t-[#76DC40]" />}
                     {loading ? 'Loading report...' : waiting ? 'Checking analysis...' : running ? 'Analyzing jobs...' : 'Generate Overall Analysis'}
@@ -100,7 +100,7 @@ export default function OverallAnalysis({ technology, days, entries, refreshKey 
             </div>
             {error && <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
             {loading && <AnalysisLoader title="Loading Overall Report" description={`Retrieving saved analysis for ${technology} from the last ${days} days.`} />}
-            {!loading && running && <AnalysisLoader title={waiting ? 'Checking Existing Analysis' : 'Generating Overall Analysis'} description={waiting ? 'An analysis is already running or its temporary lock has not expired. Checking for a newly saved report every 5 seconds.' : `AI is analyzing ${total ?? 'the selected'} jobs for ${technology} and identifying the top 5 in-demand skills. Keep this page open.`} />}
+            {!loading && running && <AnalysisLoader title={waiting ? 'Checking Existing Analysis' : 'Generating Overall Analysis'} description={waiting ? 'An analysis is already running or its temporary lock has not expired. Checking for a newly saved report every 5 seconds.' : `AI is analyzing ${total ?? 'the selected'} jobs for ${technology} and identifying the top 10 in-demand skills. Keep this page open.`} />}
             {!isBusy && !report && !error && <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-10 text-center"><p className="text-sm font-semibold text-[#0F173B]">{total === 0 ? 'No jobs available' : 'No overall report generated'}</p><p className="mt-2 text-xs text-slate-500">{total === 0 ? 'Try selecting a different technology or date range.' : 'Click Generate Overall Analysis to identify the most in-demand skills.'}</p></div>}
             {!isBusy && report && <>
                 <div className="grid gap-3 lg:grid-cols-2">{topSkills.map((category, index) => <div key={category.name} className="rounded-lg border border-slate-200 bg-white p-3">

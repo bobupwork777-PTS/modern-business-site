@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import DailyAnalysisTable from './DailyAnalysisTable';
+import OverallAnalysis from './OverallAnalysis';
 import AnalysisLoader from './AnalysisLoader';
 type Technology = { _id: string; name: string; normalizedName: string; active: boolean; aliases: string[]; categories: { name: string; keywords: string[] }[] };
 
@@ -79,6 +79,18 @@ type Store = {
 // CONFIGURATION
 // ==========================================
 
+const SORT_COLUMNS = [
+    { key: 'technology', label: 'Technology' },
+    { key: 'jobs', label: 'Jobs' },
+    { key: 'previous', label: 'Previous period' },
+    { key: 'growth', label: 'Growth' },
+    { key: 'rate', label: 'Average $/hr' },
+    { key: 'fixed', label: 'Average fixed $' },
+    { key: 'applicants', label: 'Average applicants' },
+    { key: 'lastScan', label: 'Last scan' },
+] as const;
+type SortKey = typeof SORT_COLUMNS[number]['key'];
+
 const EMPTY: Store = {
     stacks: [],
     entries: {},
@@ -142,19 +154,10 @@ function numeric(m?: Money) {
 }
 
 
-// Calculate median value
+// Calculate arithmetic mean
 
-function median(a: number[]) {
-    if (!a.length) {
-        return null;
-    }
-
-    const b = [...a].sort((x, y) => x - y);
-
-    return (
-        b[Math.floor((b.length - 1) / 2)] +
-        b[Math.ceil((b.length - 1) / 2)]
-    ) / 2;
+function average(a: number[]) {
+    return a.length ? a.reduce((sum, value) => sum + value, 0) / a.length : null;
 }
 
 
@@ -190,13 +193,19 @@ export default function TechWatchlist() {
         setSelectedGroups(next);
         setSelected(next.includes(group) ? group : next.includes(selected) ? selected : next[next.length - 1] || '');
     }
-    const [technologies, setTechnologies] = useState<Technology[]>([]);
     const [adding, setAdding] = useState(false);
+    const [removing, setRemoving] = useState<string | null>(null);
+    const removeLock = useRef(false);
     const addLock = useRef(false);
     const [newStack, setNewStack] = useState('');
     const [busy, setBusy] = useState(false);
+    const [refreshMessage, setRefreshMessage] = useState('');
+    const [refreshError, setRefreshError] = useState(false);
     const [status, setStatus] = useState('');
-    const [sort, setSort] = useState('jobs');
+    const [sort, setSort] = useState<{ key: SortKey; direction: 'asc' | 'desc' }>({ key: 'jobs', direction: 'desc' });
+    function toggleSort(key: SortKey) {
+        setSort(old => ({ key, direction: old.key === key ? (old.direction === 'asc' ? 'desc' : 'asc') : (key === 'technology' || key === 'applicants' ? 'asc' : 'desc') }));
+    }
     const scanLock = useRef(false);
 
     async function fetchHistory(): Promise<Pick<Store, 'entries' | 'lastRun'>> {
@@ -211,7 +220,13 @@ export default function TechWatchlist() {
                 const old = entries[key];
                 entries[key] = { ...entry, stacks: [...new Set([...(old?.stacks || []), ...(entry.stacks || [])])] };
             }
-            lastRun = data.lastRun || {};
+            for (const [name, timestamp] of Object.entries(data.lastRun || {})) {
+                if (typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) continue;
+                const key = normalize(groupName(name));
+                if (!lastRun[key] || Date.parse(timestamp) > Date.parse(lastRun[key])) {
+                    lastRun[key] = timestamp;
+                }
+            }
             if (!data.hasMore) return { entries, lastRun };
         }
         throw new Error('Saved history exceeds dashboard page limit.');
@@ -238,7 +253,6 @@ export default function TechWatchlist() {
                 setLoadingMessage("Retrieving saved Upwork job history...");
                 const history = await fetchHistory();
                 if (cancelled) return;
-                setTechnologies(items);
                 setStore({ ...history, stacks: items.map(item => item.name) });
                 const initial = items.find(item => item.name === 'Wix Studio')?.name || items[0]?.name || '';
                 setSelected(initial);
@@ -303,9 +317,9 @@ export default function TechWatchlist() {
             );
 
 
-            // Calculate median hourly budget
+            // Calculate average hourly budget
 
-            const rate = median(
+            const rate = average(
                 current.flatMap(e => {
                     const a = numeric(e.job.hourlyBudgetMin);
                     const b = numeric(e.job.hourlyBudgetMax);
@@ -321,9 +335,9 @@ export default function TechWatchlist() {
             );
 
 
-            // Calculate median fixed-price budget
+            // Calculate average fixed-price budget
 
-            const fixed = median(
+            const fixed = average(
                 current.flatMap(e => {
                     const v = numeric(e.job.amount);
 
@@ -332,11 +346,11 @@ export default function TechWatchlist() {
             );
 
 
-            // Calculate median number of applicants
+            // Calculate average number of applicants
 
-            const applicants = median(
+            const applicants = average(
                 current.flatMap(e =>
-                    typeof e.job.totalApplicants === 'number'
+                    typeof e.job.totalApplicants === 'number' && Number.isFinite(e.job.totalApplicants) && e.job.totalApplicants >= 0
                         ? [e.job.totalApplicants]
                         : []
                 )
@@ -370,47 +384,83 @@ export default function TechWatchlist() {
     // SORT TECHNOLOGY PERFORMANCE
     // ==========================================
 
-    const ordered = rows.filter(r => selectedGroups.includes(r.stack)).sort((a, b) =>
-        sort === 'growth'
-            ? (b.growth ?? -Infinity) - (a.growth ?? -Infinity)
+    const ordered = rows.filter(r => selectedGroups.includes(r.stack)).sort((a, b) => {
+        const value = (r: typeof a): string | number | null => {
+            switch (sort.key) {
+                case 'technology': return r.stack;
+                case 'jobs': return r.current.length;
+                case 'previous': return r.previous;
+                case 'growth': return r.growth;
+                case 'rate': return r.rate;
+                case 'fixed': return r.fixed;
+                case 'applicants': return r.applicants;
+                case 'lastScan': {
+                    const timestamp = Date.parse(store.lastRun[normalize(r.stack)] || '');
+                    return Number.isFinite(timestamp) ? timestamp : null;
+                }
+            }
+        };
+        const x = value(a), y = value(b);
+        if (x === null && y !== null) return 1;
+        if (y === null && x !== null) return -1;
+        const comparison = typeof x === 'string' && typeof y === 'string'
+            ? x.localeCompare(y) : typeof x === 'number' && typeof y === 'number' ? x - y : 0;
+        return comparison * (sort.direction === 'asc' ? 1 : -1) || a.stack.localeCompare(b.stack);
+    });
 
-            : sort === 'rate'
-                ? (b.rate ?? -1) - (a.rate ?? -1)
 
-                : sort === 'competition'
-                    ? (a.applicants ?? Infinity) -
-                      (b.applicants ?? Infinity)
-
-                    : b.current.length - a.current.length
-    );
-
-
-    // ==========================================
-    // SELECTED TECHNOLOGY
-    // ==========================================
-
-
-
-
-    // ==========================================
-    // SKILL PRIORITY CLASSIFICATION
-    // ==========================================
-
-    // ==========================================
-    // REFRESH SAVED JOBS
-    // ==========================================
-
-    async function refreshSavedJobs() {
-        if (scanLock.current || !ready) return;
+    // The manual endpoint must invoke the same server-side sync as the cron.
+    // Dashboard filters are intentionally not sent to the scanner.
+    async function refreshFromUpwork() {
+        if (scanLock.current || addLock.current || removeLock.current || !ready) return;
         scanLock.current = true;
         setBusy(true);
+        setRefreshError(false);
+        setStatus('');
+        setRefreshMessage('Scanning all active technologies on Upwork and saving jobs to MongoDB...');
+        let syncError = '';
         try {
-            const history = await fetchHistory();
-            setStore(old => ({ ...old, ...history }));
-            setStatus('Saved MongoDB jobs refreshed.');
+            try {
+                const response = await fetch('/api/cron/watchlist/refresh', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                });
+                const result = await response.json().catch(() => null);
+                if (!response.ok || result?.success !== true || result?.completed !== true) {
+                    throw new Error(result?.error || result?.message ||
+                        `Upwork sync not confirmed (HTTP ${response.status}).`);
+                }
+            } catch (error) {
+                syncError = error instanceof Error ? error.message : 'Upwork sync not confirmed.';
+            }
+
+            // Even after a partial or failed scan, reload committed database records.
+            setRefreshMessage('Retrieving updated technology performance data from MongoDB...');
+            const [raw, history] = await Promise.all([fetchTechnologies(), fetchHistory()]);
+            const items = groupTechnologies(raw);
+            const names = items.map(item => item.name);
+            const valid = new Set(names);
+            const allPreviouslySelected = store.stacks.length > 0 &&
+                store.stacks.every(name => selectedGroups.includes(name));
+            const next = allPreviouslySelected ? names : selectedGroups.filter(name => valid.has(name));
+            setRawSkills(raw);
+            setStore({ ...history, stacks: names });
+            setSelectedGroups(next);
+            setSelected(next.includes(selected) ? selected : next[0] || '');
+            setRefreshError(Boolean(syncError));
+            setStatus(syncError
+                ? `Scan not confirmed: ${syncError} Saved database records have been reloaded.`
+                : 'Upwork scan completed. MongoDB and Technology performance table updated.');
         } catch (error) {
-            setStatus(error instanceof Error ? error.message : 'Unable to refresh jobs.');
-        } finally { scanLock.current = false; setBusy(false); }
+            setRefreshError(true);
+            const message = error instanceof Error ? error.message : 'Unknown error';
+            setStatus(`${syncError ? `Scan not confirmed: ${syncError}. ` : 'Scan completed. '}Dashboard reload failed: ${message}`);
+        } finally {
+            scanLock.current = false;
+            setBusy(false);
+            setRefreshMessage('');
+        }
     }
 
     // ADD NEW TECHNOLOGY
@@ -418,7 +468,7 @@ export default function TechWatchlist() {
 
     async function add() {
         const name = newStack.trim();
-        if (!name || addLock.current || !ready || busy) return;
+        if (!name || addLock.current || scanLock.current || removeLock.current || !ready || busy) return;
         addLock.current = true;
         setAdding(true);
         try {
@@ -431,12 +481,12 @@ export default function TechWatchlist() {
             const raw = await fetchTechnologies();
             const items = groupTechnologies(raw);
             setRawSkills(raw);
-            setTechnologies(items);
             setStore(old => ({ ...old, stacks: items.map(item => item.name) }));
             const added = items.find(item => normalize(item.name) === normalize(groupName(name)))?.name || items[0]?.name || '';
             setSelected(added);
             setSelectedGroups(old => Array.from(new Set([...old.filter(g => items.some(item => item.name === g)), ...(added ? [added] : [])])));
             setNewStack('');
+            setRefreshError(false);
             setStatus('Skill saved in MongoDB.');
         } catch (error) {
             setStatus(error instanceof Error ? error.message : 'Unable to add skill.');
@@ -444,6 +494,50 @@ export default function TechWatchlist() {
     }
 
     // ==========================================
+    // Remove an individual technology without deleting historical jobs.
+    async function removeTechnology(skill: Technology) {
+        if (!ready || scanLock.current || addLock.current || removeLock.current) return;
+        if (!window.confirm(`Remove ${skill.name} from tracking? Saved jobs will be retained.`)) return;
+        removeLock.current = true;
+        setRemoving(skill._id);
+        setRefreshError(false);
+        setStatus('');
+        let committed = false;
+        try {
+            const response = await fetch('/api/skills', {
+                method: 'DELETE', credentials: 'same-origin', cache: 'no-store',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: skill._id })
+            });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || data?.success !== true) throw new Error(data?.error || `Remove failed (HTTP ${response.status}).`);
+            committed = true;
+            // Update immediately after the confirmed database write.
+            const remaining = rawSkills.filter(item => item._id !== skill._id);
+            const names = groupTechnologies(remaining).map(item => item.name);
+            const next = selectedGroups.filter(name => names.includes(name));
+            setRawSkills(remaining);
+            setStore(old => ({ ...old, stacks: names }));
+            setSelectedGroups(next);
+            setSelected(next.includes(selected) ? selected : next[0] || '');
+            setStatus(`${skill.name} removed from tracking. Saved job history retained.`);
+            // Reconcile against the current database skill list.
+            const fresh = await fetchTechnologies();
+            const freshNames = groupTechnologies(fresh).map(item => item.name);
+            const freshSelected = next.filter(name => freshNames.includes(name));
+            setRawSkills(fresh);
+            setStore(old => ({ ...old, stacks: freshNames }));
+            setSelectedGroups(freshSelected);
+            setSelected(current => freshSelected.includes(current) ? current : freshSelected[0] || '');
+        } catch (error) {
+            setRefreshError(true);
+            setStatus(`${committed ? 'Technology removed, but list reload failed: ' : ''}${error instanceof Error ? error.message : 'Unable to remove technology.'}`);
+        } finally {
+            removeLock.current = false;
+            setRemoving(null);
+        }
+    }
+
     // EXPORT JOB HISTORY
     // ==========================================
 
@@ -488,7 +582,8 @@ export default function TechWatchlist() {
     if (initialLoading) return <AnalysisLoader fullScreen title="Loading Tech Stack Watchlist" description={loadingMessage} />;
     return (
                 <main className="min-h-screen bg-[#0f173b] px-3 pb-5 pt-28 text-slate-900 md:px-5 md:pt-20">
-                  {busy && <AnalysisLoader fullScreen title="Refreshing Saved Jobs" description="Retrieving the latest saved job records from MongoDB." />}
+                  {busy && <AnalysisLoader fullScreen title="Refreshing from Upwork" description={refreshMessage} />}
+                  {removing !== null && <AnalysisLoader fullScreen title="Removing Technology" description="Updating the active technology list in MongoDB. Saved job history is retained." />}
                   {adding && <AnalysisLoader fullScreen title="Adding Technology" description="Saving the technology and updating the dashboard." />}
 
                   {/* ==========================================
@@ -530,6 +625,7 @@ export default function TechWatchlist() {
 
                       <select
                         value={days}
+                        disabled={busy || adding || removing !== null}
                         onChange={e => setDays(Number(e.target.value))}
                         className="rounded-lg border px-2 py-1.5"
                       >
@@ -539,14 +635,14 @@ export default function TechWatchlist() {
                         <option value={90}>Last 90 days</option>
                       </select>
 
-                      {/* Scan Selected Technology */}
-
+                      {/* Manual full scan, using the scheduler's configuration */}
                       <button
-                          className={`${btn} bg-blue-600 text-white`}
-                          disabled={busy || adding}
-                          onClick={() => ready ? refreshSavedJobs() : setReload(v => v + 1)}
+                          type="button"
+                          className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}
+                          disabled={busy || adding || removing !== null}
+                          onClick={() => ready ? void refreshFromUpwork() : setReload(v => v + 1)}
                       >
-                          {busy ? 'Refreshing…' : 'Refresh saved jobs'}
+                          {busy ? 'Syncing Upwork…' : ready ? 'Refresh Data' : 'Retry loading dashboard'}
                       </button>
 
                       {/* Export History */}
@@ -575,7 +671,7 @@ export default function TechWatchlist() {
 
                         <button
                           onClick={add}
-                          disabled={!ready || busy || adding}
+                          disabled={!ready || busy || adding || removing !== null}
                           className={`${btn} bg-green-600 text-white`}
                         >
                           + Add
@@ -587,7 +683,7 @@ export default function TechWatchlist() {
                     {/* Quick search: individual database skills; linked group selection */}
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span className="mr-1 text-xs text-slate-600">Quick search:</span>
-                      <button type="button" disabled={busy || adding || !rawSkills.length}
+                      <button type="button" disabled={busy || adding || removing !== null || !rawSkills.length}
                         onClick={() => {
                           if (selectedGroups.length) { setSelectedGroups([]); setSelected(''); }
                           else { setSelectedGroups(store.stacks); setSelected(store.stacks[0] || ''); }
@@ -597,20 +693,31 @@ export default function TechWatchlist() {
                       </button>
                       {rawSkills.map(skill => {
                         const checked = selectedGroups.includes(groupName(skill.name));
-                        return <button type="button" key={skill._id} aria-pressed={checked}
-                          disabled={busy || adding}
-                          onClick={() => toggleGroup(skill.name)}
-                          className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${checked ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-blue-50'}`}>
-                          {skill.name}
-                        </button>;
+                        return (
+                          <span key={skill._id} className={`inline-flex items-center overflow-hidden rounded-full border text-xs font-medium transition-colors ${checked ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
+                            <button type="button" aria-pressed={checked}
+                              disabled={busy || adding || removing !== null}
+                              onClick={() => toggleGroup(skill.name)}
+                              className={`py-1 pl-2.5 pr-1.5 disabled:opacity-50 ${checked ? 'hover:bg-blue-700' : 'hover:bg-blue-50'}`}>
+                              {skill.name}
+                            </button>
+                            <button type="button" title={`Remove ${skill.name} from tracking`}
+                              aria-label={`Remove ${skill.name}`}
+                              disabled={!ready || busy || adding || removing !== null}
+                              onClick={() => void removeTechnology(skill)}
+                              className={`mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-sm font-bold leading-none disabled:opacity-50 ${checked ? 'bg-white/20 text-white hover:bg-red-600' : 'bg-red-50 text-red-600 hover:bg-red-100'}`}>
+                              {removing === skill._id ? '…' : '×'}
+                            </button>
+                          </span>
+                        );
                       })}
                     </div>
 
                     {/* Scan Status */}
 
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p role="status" className={`mt-2 text-xs ${refreshError ? 'text-red-600' : 'text-slate-500'}`}>
                       {status ||
-                        'Jobs are synchronized daily and stored in MongoDB.'}
+                        'Automatic scan: daily at 9:00 AM IST. Manual refresh scans all active technologies and saves to MongoDB.'}
                     </p>
 
 
@@ -665,16 +772,15 @@ export default function TechWatchlist() {
                         Technology performance
                       </h2>
 
-                      <select
-                        className="rounded-lg border px-2 py-1.5 text-sm"
-                        value={sort}
-                        onChange={e => setSort(e.target.value)}
-                      >
-                        <option value="jobs">Job volume</option>
-                        <option value="growth">Observed growth</option>
-                        <option value="rate">Hourly budget</option>
-                        <option value="competition">Low competition</option>
-                      </select>
+                      <div className="flex items-center gap-2">
+                        <select aria-label="Sort by" className="rounded-lg border px-2 py-1.5 text-sm" value={sort.key}
+                          onChange={e => { const key = e.target.value as SortKey; setSort({ key, direction: key === 'technology' || key === 'applicants' ? 'asc' : 'desc' }); }}>
+                          {SORT_COLUMNS.map(column => <option key={column.key} value={column.key}>{column.label}</option>)}
+                        </select>
+                        <button type="button" className={`${btn} border border-slate-300`} onClick={() => toggleSort(sort.key)} aria-label="Reverse sort direction">
+                          {sort.direction === 'asc' ? '↑ Ascending' : '↓ Descending'}
+                        </button>
+                      </div>
                     </div>
 
 
@@ -687,21 +793,12 @@ export default function TechWatchlist() {
 
                         <thead className="bg-slate-100 text-slate-600">
                           <tr>
-                            {[
-                              'Technology',
-                              'Jobs',
-                              'Previous period',
-                              'Growth',
-                              'Average $/hr',
-                              'Average fixed $',
-                              'Average applicants',
-                              'Last scan'
-                            ].map(h => (
-                              <th
-                                key={h}
-                                className="px-3 py-2"
-                              >
-                                {h}
+                            {SORT_COLUMNS.map(column => (
+                              <th key={column.key} scope="col" aria-sort={sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'} className="px-3 py-2">
+                                <button type="button" onClick={() => toggleSort(column.key)} className={`inline-flex items-center gap-1 text-left font-semibold hover:text-blue-700 ${sort.key === column.key ? 'text-blue-700' : ''}`}>
+                                  {column.label}
+                                  <span aria-hidden="true" className={sort.key === column.key ? 'text-blue-700' : 'text-slate-400'}>{sort.key === column.key ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                                </button>
                               </th>
                             ))}
                           </tr>
@@ -714,7 +811,7 @@ export default function TechWatchlist() {
                           {ordered.map(r => (
                             <tr
                               key={r.stack}
-                              onClick={() => setSelected(r.stack)}
+                              onClick={() => { if (!removeLock.current) setSelected(r.stack); }}
                               className={`cursor-pointer border-b hover:bg-blue-50 ${
                                 selected === r.stack ? 'bg-blue-50' : ''
                               }`}
@@ -723,7 +820,7 @@ export default function TechWatchlist() {
                               {/* Technology Name */}
 
                               <td className="px-3 py-2 font-semibold text-blue-700">
-                                <button onClick={() => setSelected(r.stack)}>
+                                <button onClick={() => { if (!removeLock.current) setSelected(r.stack); }}>
                                   {r.stack}
                                 </button>
                               </td>
@@ -754,28 +851,28 @@ export default function TechWatchlist() {
                                   : `${r.growth.toFixed(1)}%`}
                               </td>
 
-                              {/* Median Hourly Rate */}
+                              {/* Average Hourly Rate */}
 
                               <td className="px-3 py-2">
-                                {r.rate?.toFixed(0) ?? '-'}
+                                {r.rate?.toFixed(2) ?? '-'}
                               </td>
 
-                              {/* Median Fixed Budget */}
+                              {/* Average Fixed Budget */}
 
                               <td className="px-3 py-2">
-                                {r.fixed?.toFixed(0) ?? '-'}
+                                {r.fixed?.toFixed(2) ?? '-'}
                               </td>
 
-                              {/* Median Applicants */}
+                              {/* Average Applicants */}
 
                               <td className="px-3 py-2">
-                                {r.applicants ?? '-'}
+                                {r.applicants?.toFixed(1) ?? '-'}
                               </td>
 
                               {/* Last Scan Date */}
                               <td className="px-3 py-2 text-xs">
-                              {store.lastRun[r.stack]
-                                ? new Date(store.lastRun[r.stack])
+                              {store.lastRun[normalize(r.stack)]
+                                ? new Date(store.lastRun[normalize(r.stack)])
                                     .toLocaleString('en-GB', {
                                       day: '2-digit',
                                       month: '2-digit',
@@ -810,14 +907,20 @@ export default function TechWatchlist() {
                       TECHNOLOGY SKILL PRIORITIES
                   ========================================== */}
 
-                  <DailyAnalysisTable
-                    key={`${selected}-${days}`}
-                    technology={selected}
-                    aliases={technologies.find(t => t.name === selected)?.aliases || []}
-                    days={days}
-                    entries={store.entries}
-                    refreshKey={store.entries}
-                  />
+                  {selected && (
+                    <section className="mb-3 rounded-lg bg-white p-3">
+                      <h2 className="mb-3 text-lg font-bold">
+                        {selected} - Skill priorities
+                      </h2>
+                      <OverallAnalysis
+                        key={`${selected}-${days}`}
+                        technology={selected}
+                        days={days}
+                        entries={store.entries}
+                        refreshKey={store.entries}
+                      />
+                    </section>
+                  )}
 
                 </main>
               );
