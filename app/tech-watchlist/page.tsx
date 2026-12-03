@@ -212,7 +212,7 @@ export default function TechWatchlist() {
         const entries: Record<string, Entry> = {};
         let lastRun: Record<string, string> = {};
         for (let page = 0; page < 400; page++) {
-            const res = await fetch(`/api/watchlist?days=180&page=${page}`, { cache: 'no-store' });
+            const res = await fetch(`/api/watchlist?days=7&page=${page}`, { cache: 'no-store' });
             const data = await res.json();
             if (!res.ok || !data.success || !Array.isArray(data.entries)) throw new Error(data.error || 'Unable to load saved jobs');
             for (const entry of data.entries as Entry[]) {
