@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DailyAnalysisTable from './DailyAnalysisTable';
+import AnalysisLoader from './AnalysisLoader';
 type Technology = { _id: string; name: string; normalizedName: string; active: boolean; aliases: string[]; categories: { name: string; keywords: string[] }[] };
 
 // Group only skills that exist and are active in MongoDB.
@@ -175,6 +176,8 @@ export default function TechWatchlist() {
 
     const [store, setStore] = useState<Store>(EMPTY);
     const [ready, setReady] = useState(false);
+    const [initialLoading, setInitialLoading] = useState(true);
+    const [loadingMessage, setLoadingMessage] = useState("Connecting to the database...");
     const [reload, setReload] = useState(0);
     const [days, setDays] = useState(30);
     const [selected, setSelected] = useState('');
@@ -224,11 +227,15 @@ export default function TechWatchlist() {
     useEffect(() => {
         let cancelled = false;
         async function load() {
+            setInitialLoading(true);
+            setStatus('');
             try {
+                setLoadingMessage("Retrieving active technologies from MongoDB...");
                 const raw = await fetchTechnologies();
                 if (cancelled) return;
                 const items = groupTechnologies(raw);
                 setRawSkills(raw);
+                setLoadingMessage("Retrieving saved Upwork job history...");
                 const history = await fetchHistory();
                 if (cancelled) return;
                 setTechnologies(items);
@@ -239,6 +246,8 @@ export default function TechWatchlist() {
                 setReady(true);
             } catch (error) {
                 if (!cancelled) setStatus(error instanceof Error ? error.message : 'Unable to load skills.');
+            } finally {
+                if (!cancelled) setInitialLoading(false);
             }
         }
         void load();
@@ -476,8 +485,11 @@ export default function TechWatchlist() {
     // ==========================================
     // JSX RETURN BLOCK STARTS HERE
     // ==========================================
+    if (initialLoading) return <AnalysisLoader fullScreen title="Loading Tech Stack Watchlist" description={loadingMessage} />;
     return (
                 <main className="min-h-screen bg-[#0f173b] px-3 pb-5 pt-28 text-slate-900 md:px-5 md:pt-20">
+                  {busy && <AnalysisLoader fullScreen title="Refreshing Saved Jobs" description="Retrieving the latest saved job records from MongoDB." />}
+                  {adding && <AnalysisLoader fullScreen title="Adding Technology" description="Saving the technology and updating the dashboard." />}
 
                   {/* ==========================================
                       PAGE HEADER
