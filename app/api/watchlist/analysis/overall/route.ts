@@ -52,7 +52,15 @@ async function handle(req: NextRequest, generate: boolean) {
             return [[jobKey(job), job] as const];
         })).values()].sort((a,b) => jobKey(a).localeCompare(jobKey(b)));
         const model = process.env.GEMINI_MODEL?.trim();
-        const sourceHash = createHash('sha256').update(JSON.stringify({ version: 2, provider: "gemini", model, jobs })).digest('hex');
+        const sourceHash = createHash('sha256')
+            .update(JSON.stringify({
+                version: 3,
+                provider: "gemini",
+                categoryLimit: 10,
+                model,
+                jobs
+            }))
+            .digest('hex');
         const key = `${technology}:${days}`;
         const reports = db.collection<OverallReport & { _id: string }>('watchlist_overall_analysis');
         stage = 'Read cached overall report';
