@@ -776,9 +776,9 @@ export default function TechWatchlist() {
                           onChange={e => { const key = e.target.value as SortKey; setSort({ key, direction: key === 'technology' || key === 'applicants' ? 'asc' : 'desc' }); }}>
                           {SORT_COLUMNS.map(column => <option key={column.key} value={column.key}>{column.label}</option>)}
                         </select>
-                        <button type="button" className={`${btn} border border-slate-300`} onClick={() => toggleSort(sort.key)} aria-label="Reverse sort direction">
+                        {/* <button type="button" className={`${btn} border border-slate-300`} onClick={() => toggleSort(sort.key)} aria-label="Reverse sort direction">
                           {sort.direction === 'asc' ? '↑ Ascending' : '↓ Descending'}
-                        </button>
+                        </button> */}
                       </div>
                     </div>
 
