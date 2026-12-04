@@ -442,16 +442,36 @@ export default function TechWatchlist() {
         let syncError = '';
         try {
             try {
-                const response = await fetch('/api/cron/watchlist/refresh', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    cache: 'no-store'
-                });
-                const result = await response.json().catch(() => null);
-                if (!response.ok || result?.success !== true || result?.completed !== true) {
-                    throw new Error(result?.error || result?.message ||
-                        `Upwork sync not confirmed (HTTP ${response.status}).`);
+                const MAX_BATCHES = 30;
+                let completed = false;
+                for (let batch = 1; batch <= MAX_BATCHES; batch++) {
+                    setRefreshMessage(previous => `Batch ${batch}: ${previous.replace(/^Batch \d+: /, '')}`);
+                    const response = await fetch('/api/cron/watchlist/refresh', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        cache: 'no-store'
+                    });
+                    const result = await response.json().catch(() => null);
+                    if (response.ok && result?.success === true && result?.completed === true) {
+                        completed = true;
+                        break;
+                    }
+                    if (response.status === 202 && result?.resumable === true) {
+                        const done = Number(result.completedGroups) || 0;
+                        const total = Number(result.totalGroups) || 0;
+                        const progress = total > 0 ? Math.round(done / total * 100) : 0;
+                        setRefreshMessage(`Scanned ${done} of ${total} technology groups (${progress}%). Progress saved. Continuing automatically...`);
+                        if (batch === MAX_BATCHES) break;
+                        const retry = Number(result.retryAfterSeconds);
+                        const seconds = Number.isFinite(retry) ? Math.max(3, retry) : 3;
+                        await new Promise<void>(resolve => setTimeout(resolve, seconds * 1000));
+                        continue;
+                    }
+                    throw new Error(result?.error ||
+                        (Array.isArray(result?.errors) && result.errors.length ? result.errors.join(' | ') : '') ||
+                        result?.message || `Upwork sync not confirmed (HTTP ${response.status}).`);
                 }
+                if (!completed) throw new Error('Maximum scan batches reached. Progress saved; refresh again to resume.');
             } catch (error) {
                 syncError = error instanceof Error ? error.message : 'Upwork sync not confirmed.';
             }
