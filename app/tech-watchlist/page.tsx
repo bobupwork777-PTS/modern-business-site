@@ -430,15 +430,15 @@ export default function TechWatchlist() {
     });
 
 
-    // The manual endpoint must invoke the same server-side sync as the cron.
-    // Dashboard filters are intentionally not sent to the scanner.
+    // Manual refresh scans the selected technology groups only.
     async function refreshFromUpwork() {
-        if (scanLock.current || addLock.current || removeLock.current || !ready) return;
+        if (scanLock.current || addLock.current || removeLock.current || !ready || !selectedGroups.length) return;
+        const technologies = [...selectedGroups];
         scanLock.current = true;
         setBusy(true);
         setRefreshError(false);
         setStatus('');
-        setRefreshMessage('Scanning all active technologies on Upwork and saving jobs to MongoDB...');
+        setRefreshMessage(`Scanning ${technologies.join(', ')} on Upwork and saving jobs to MongoDB...`);
         let syncError = '';
         try {
             try {
@@ -449,7 +449,9 @@ export default function TechWatchlist() {
                     const response = await fetch('/api/cron/watchlist/refresh', {
                         method: 'POST',
                         credentials: 'same-origin',
-                        cache: 'no-store'
+                        cache: 'no-store',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ technologies })
                     });
                     const result = await response.json().catch(() => null);
                     if (response.ok && result?.success === true && result?.completed === true) {
@@ -492,7 +494,7 @@ export default function TechWatchlist() {
             setRefreshError(Boolean(syncError));
             setStatus(syncError
                 ? `Scan not confirmed: ${syncError} Saved database records have been reloaded.`
-                : 'Upwork scan completed. MongoDB and Technology performance table updated.');
+                : `Selected technology scan completed: ${technologies.join(', ')}. MongoDB updated.`);
         } catch (error) {
             setRefreshError(true);
             const message = error instanceof Error ? error.message : 'Unknown error';
@@ -675,11 +677,11 @@ export default function TechWatchlist() {
                         <option value={30}>Last 30 days</option>
                       </select>
 
-                      {/* Manual full scan, using the scheduler's configuration */}
+                      {/* Manual scan of selected technology groups */}
                       <button
                           type="button"
                           className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}
-                          disabled={busy || adding || removing !== null}
+                          disabled={busy || adding || removing !== null || (ready && !selectedGroups.length)}
                           onClick={() => ready ? void refreshFromUpwork() : setReload(v => v + 1)}
                       >
                           {busy ? 'Syncing Upwork…' : ready ? 'Refresh Data' : 'Retry loading dashboard'}
@@ -757,7 +759,7 @@ export default function TechWatchlist() {
 
                     <p role="status" className={`mt-2 text-xs ${refreshError ? 'text-red-600' : 'text-slate-500'}`}>
                       {status ||
-                        'Automatic scan: daily at 9:00 AM IST. Manual refresh scans all active technologies and saves to MongoDB.'}
+                        'Automatic scan: daily at 9:00 AM IST. Manual refresh scans selected technologies and saves to MongoDB.'}
                     </p>
 
 
@@ -950,6 +952,7 @@ export default function TechWatchlist() {
                       not earnings. Applicants are not age-adjusted.
                     </p>
                   </section>
+
 
                   {/* ==========================================
                       TECHNOLOGY SKILL PRIORITIES
