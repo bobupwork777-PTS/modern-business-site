@@ -14,7 +14,7 @@ type PermissionPage = {
 };
 
 // ==========================================
-// TECH WATCHLIST SUBMENU
+// WATCHLIST CONFIGURATION
 // ==========================================
 
 const WATCHLIST_PAGES = [
@@ -34,11 +34,19 @@ const normalizePath = (path: string) =>
 const normalizeGroup = (group?: string) =>
     (group || "").trim().toLowerCase();
 
+// ==========================================
+// MAIN NAVBAR COMPONENT
+// ==========================================
+
 export default function Navbar() {
 
     const { user, loading, setUser } = useAuth();
 
-    const [pages, setPages] = useState<PermissionPage[]>([]);
+    const [pages, setPages] =
+        useState<PermissionPage[]>([]);
+
+    const [activeMenu, setActiveMenu] =
+        useState<string | null>(null);
 
     const userId = user?._id;
 
@@ -51,6 +59,7 @@ export default function Navbar() {
         const controller = new AbortController();
 
         setPages([]);
+        setActiveMenu(null);
 
         if (!userId) return;
 
@@ -67,7 +76,9 @@ export default function Navbar() {
                             "Content-Type": "application/json"
                         },
 
-                        body: JSON.stringify({}),
+                        body: JSON.stringify({ userId }),
+
+                        credentials: "same-origin",
 
                         cache: "no-store",
 
@@ -90,15 +101,18 @@ export default function Navbar() {
                             ? data.pages
                             : []
                     );
+
                 }
 
             } catch (error) {
 
                 if (!controller.signal.aborted) {
+
                     console.error(
                         "Permission Error:",
                         error
                     );
+
                 }
             }
         }
@@ -121,6 +135,9 @@ export default function Navbar() {
             "token=; path=/; max-age=0";
 
         setPages([]);
+
+        setActiveMenu(null);
+
         setUser(null);
 
         window.location.href = "/login";
@@ -132,48 +149,73 @@ export default function Navbar() {
     // WATCHLIST PERMISSIONS
     // ==========================================
 
-    const allowedWatchlistPages = WATCHLIST_PAGES.filter(
-        item =>
-            !!user &&
-            pages.some(page =>
-                typeof page.path === "string" &&
-                normalizePath(page.path) === item.path
-            )
-    );
+    const allowedWatchlistPages =
+        WATCHLIST_PAGES.filter(item =>
 
-    const canAccessWatchlist =
-        allowedWatchlistPages.length > 0;
+            !!user &&
+
+            pages.some(page =>
+                normalizePath(page.path) ===
+                normalizePath(item.path)
+            )
+
+        );
 
     // ==========================================
-    // GROUP OTHER NAVIGATION PAGES
+    // GROUP REGULAR NAVIGATION PAGES
     // ==========================================
 
     const groupedPages = pages.reduce<
         Record<string, PermissionPage[]>
     >((groups, page) => {
 
+        if (!user || !page?.group || !page.path) {
+            return groups;
+        }
+
+        const group = normalizeGroup(page.group);
+
+        const path = normalizePath(page.path);
+
+        // Exclude Main group
+
+        if (group === "main") {
+            return groups;
+        }
+
+        // Exclude Watchlist group
+
+        if (group === "tech watchlist") {
+            return groups;
+        }
+
+        // Prevent duplicate Watchlist links
+
         if (
-            !user ||
-            !page?.group ||
-            typeof page.path !== "string" ||
-            normalizeGroup(page.group) === "main" ||
-            normalizeGroup(page.group) === "tech watchlist" ||
-            WATCHLIST_PAGES.some(
-                item => item.path === normalizePath(page.path)
-            )
+            path === "/tech-watchlist" ||
+            path === "/freelancer-watchlist" ||
+            path === "/tech-watchlist/freelancer-watchlist"
         ) {
             return groups;
         }
 
-        const group = page.group.trim();
-        if (!groups[group]) {
-            groups[group] = [];
+        const groupName = page.group.trim();
+
+        if (!groups[groupName]) {
+            groups[groupName] = [];
         }
 
-        if (!groups[group].some(item =>
-            normalizePath(item.path) === normalizePath(page.path)
-        )) {
-            groups[group].push(page);
+        // Prevent duplicate pages
+
+        if (
+            !groups[groupName].some(
+                item =>
+                    normalizePath(item.path) === path
+            )
+        ) {
+
+            groups[groupName].push(page);
+
         }
 
         return groups;
@@ -181,89 +223,81 @@ export default function Navbar() {
     }, {});
 
     // ==========================================
-    // RENDER EXISTING DYNAMIC MENUS
+    // COMMON DROPDOWN COMPONENT
     // ==========================================
 
-    const renderMenu = () =>
-        Object.entries(groupedPages).map(
-            ([group, items]) => (
+    const renderDropdown = (
+        group: string,
+        items: { name: string; path: string }[]
+    ) => {
 
-                <div
-                    key={group}
-                    className="group relative flex items-center"
-                >
-
-                    {items.length > 1 ? (
-
-                        <>
-
-                            <button
-                                type="button"
-                                className="flex items-center gap-1 text-sm font-semibold"
-                            >
-                                <span>{group}</span>
-
-                                <span className="relative top-[1px] text-[10px] leading-none">
-                                    ▼
-                                </span>
-                            </button>
-
-                            <div className="absolute left-0 top-full hidden pt-3 group-hover:block group-focus-within:block">
-
-                                <div className="w-52 overflow-hidden rounded-xl bg-[#111B48] py-2 shadow-xl">
-
-                                    {items.map(page => (
-
-                                        <Link
-                                            key={page._id}
-                                            href={page.path}
-                                            className="block px-4 py-2 text-sm text-white transition hover:bg-blue-600 focus:bg-blue-600"
-                                        >
-                                            {page.name}
-                                        </Link>
-
-                                    ))}
-
-                                </div>
-
-                            </div>
-
-                        </>
-
-                    ) : (
-
-                        <Link
-                            href={items[0].path}
-                            className="text-sm font-semibold"
-                        >
-                            {items[0].name}
-                        </Link>
-
-                    )}
-
-                </div>
-            )
-        );
-
-    // ==========================================
-    // TECH WATCHLIST DROPDOWN
-    // ==========================================
-
-    const renderWatchlistMenu = () => {
-
-        if (!canAccessWatchlist) return null;
+        const isOpen = activeMenu === group;
 
         return (
 
-            <div className="group relative flex items-center">
+            <div
+                key={group}
+
+                className="relative flex items-center"
+
+                onMouseEnter={() =>
+                    setActiveMenu(group)
+                }
+
+                onMouseLeave={() =>
+                    setActiveMenu(current =>
+                        current === group ? null : current
+                    )
+                }
+
+                onBlur={event => {
+
+                    if (
+                        !event.currentTarget.contains(
+                            event.relatedTarget
+                        )
+                    ) {
+
+                        setActiveMenu(current =>
+                            current === group
+                                ? null
+                                : current
+                        );
+
+                    }
+
+                }}
+
+                onKeyDown={event => {
+
+                    if (event.key === "Escape") {
+
+                        setActiveMenu(null);
+
+                        event.currentTarget
+                            .querySelector("button")
+                            ?.focus();
+
+                    }
+
+                }}
+            >
+
+                {/* DROPDOWN TRIGGER */}
 
                 <button
                     type="button"
-                    aria-haspopup="true"
-                    className="flex items-center gap-1 whitespace-nowrap text-sm font-semibold transition-colors hover:text-green-400"
+
+                    aria-expanded={isOpen}
+
+                    onClick={() =>
+                        setActiveMenu(group)
+                    }
+
+                    className="flex items-center gap-1 whitespace-nowrap text-sm font-semibold transition-colors hover:text-blue-400"
                 >
 
-                    <span>Tech Watchlist</span>
+                    <span>{group}</span>
 
                     <span className="relative top-[1px] text-[10px] leading-none">
                         ▼
@@ -271,30 +305,102 @@ export default function Navbar() {
 
                 </button>
 
-                <div className="absolute left-0 top-full z-50 hidden pt-3 group-hover:block group-focus-within:block">
+                {/* DROPDOWN CONTENT */}
 
-                    <div className="w-56 overflow-hidden rounded-xl bg-[#111B48] py-2 shadow-xl">
+                {isOpen && (
 
-                        {allowedWatchlistPages.map(page => (
+                    <div className="absolute left-0 top-full z-50 pt-3">
 
-                            <Link
-                                key={page.path}
-                                href={page.path}
-                                className="block px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-blue-600 focus:bg-blue-600"
-                            >
+                        <div className="w-56 overflow-hidden rounded-xl bg-[#111B48] py-2 shadow-xl">
 
-                                {page.name}
+                            {items.map(page => (
 
-                            </Link>
+                                <Link
+                                    key={page.path}
 
-                        ))}
+                                    href={page.path}
+
+                                    onClick={() =>
+                                        setActiveMenu(null)
+                                    }
+
+                                    className="block whitespace-nowrap px-4 py-2.5 text-sm font-normal text-white transition-colors hover:bg-blue-600 focus:bg-blue-600"
+                                >
+
+                                    {page.name}
+
+                                </Link>
+
+                            ))}
+
+                        </div>
 
                     </div>
 
-                </div>
+                )}
 
             </div>
+
         );
+    };
+
+    // ==========================================
+    // REGULAR NAVIGATION MENUS
+    // ==========================================
+
+    const renderMenu = () =>
+
+        Object.entries(groupedPages)
+
+            .sort(([a], [b]) => a.localeCompare(b))
+
+            .map(([group, items]) =>
+
+                items.length > 1 ? (
+
+                    renderDropdown(group, items)
+
+                ) : (
+
+                    <Link
+                        key={group}
+
+                        href={items[0].path}
+
+                        onMouseEnter={() =>
+                            setActiveMenu(null)
+                        }
+
+                        onFocus={() =>
+                            setActiveMenu(null)
+                        }
+
+                        className="whitespace-nowrap text-sm font-semibold transition-colors hover:text-blue-400"
+                    >
+
+                        {items[0].name}
+
+                    </Link>
+
+                )
+
+            );
+
+    // ==========================================
+    // TECH WATCHLIST MENU
+    // ==========================================
+
+    const renderWatchlistMenu = () => {
+
+        if (!allowedWatchlistPages.length) {
+            return null;
+        }
+
+        return renderDropdown(
+            "Tech Watchlist",
+            allowedWatchlistPages
+        );
+
     };
 
     // ==========================================
@@ -307,36 +413,55 @@ export default function Navbar() {
 
             <nav className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-5 py-5">
 
-                <div className="flex flex-wrap items-center gap-5 xl:gap-10">
+                {/* LOGO AND MAIN MENU */}
 
-                    {/* LOGO */}
+                <div className="flex flex-wrap items-center gap-5 xl:gap-10">
 
                     <Link
                         href="/"
-                        className="text-2xl font-bold text-white"
+
+                        onMouseEnter={() =>
+                            setActiveMenu(null)
+                        }
+
+                        className="shrink-0 text-2xl font-bold text-white"
                     >
+
                         Phoenix
+
                         <span className="text-blue-400">
                             .
                         </span>
-                    </Link>
 
-                    {/* MAIN NAVIGATION */}
+                    </Link>
 
                     <div className="hidden flex-wrap items-center gap-5 text-white md:flex xl:gap-7">
 
+                        {/* HOME */}
+
                         <Link
                             href="/"
-                            className="text-sm font-semibold"
+
+                            onMouseEnter={() =>
+                                setActiveMenu(null)
+                            }
+
+                            onFocus={() =>
+                                setActiveMenu(null)
+                            }
+
+                            className="text-sm font-semibold transition-colors hover:text-blue-400"
                         >
+
                             Home
+
                         </Link>
 
                         {/* DYNAMIC MENUS */}
 
                         {renderMenu()}
 
-                        {/* TECH WATCHLIST DROPDOWN */}
+                        {/* TECH WATCHLIST */}
 
                         {renderWatchlistMenu()}
 
@@ -346,7 +471,13 @@ export default function Navbar() {
 
                 {/* USER NAVIGATION */}
 
-                <div className="ml-auto flex items-center gap-3 text-white md:gap-5">
+                <div
+                    className="ml-auto flex shrink-0 items-center gap-3 text-white md:gap-5"
+
+                    onMouseEnter={() =>
+                        setActiveMenu(null)
+                    }
+                >
 
                     {user ? (
 
@@ -354,17 +485,24 @@ export default function Navbar() {
 
                             <Link
                                 href="/profile"
-                                className="hidden text-sm font-semibold md:block"
+
+                                className="hidden whitespace-nowrap text-sm font-semibold md:block"
                             >
+
                                 Hi {user.name}
+
                             </Link>
 
                             <button
                                 type="button"
+
                                 onClick={logout}
-                                className="text-sm font-semibold"
+
+                                className="whitespace-nowrap text-sm font-semibold transition-colors hover:text-red-400"
                             >
+
                                 Logout
+
                             </button>
 
                             <div className="relative flex shrink-0 items-center border-l border-white/25 pl-3 md:pl-5">
@@ -384,16 +522,22 @@ export default function Navbar() {
 
                             <Link
                                 href="/login"
+
                                 className="text-sm font-semibold"
                             >
+
                                 Login
+
                             </Link>
 
                             <Link
                                 href="/signup"
+
                                 className="text-sm font-semibold"
                             >
+
                                 Signup
+
                             </Link>
 
                         </>
@@ -405,5 +549,6 @@ export default function Navbar() {
             </nav>
 
         </header>
+
     );
 }
