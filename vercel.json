@@ -1,1 +1,8 @@
-{"crons":[{"path":"/api/cron/watchlist","schedule":"30 3 * * *"}]}
+{
+  "crons": [
+    {
+      "path": "/api/cron/watchlist",
+      "schedule": "*/15 * * * *"
+    }
+  ]
+}

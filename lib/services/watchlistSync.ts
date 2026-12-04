@@ -15,11 +15,11 @@ const PAGE_SIZE = 50;
 const MAX_PAGES = 200;
 const REQUEST_DELAY_MS = 3000;
 
-// 30-minute execution budget
-const MAX_SYNC_TIME_MS = 1_800_000;
+// Leave 60 seconds of headroom for the 300-second route
+const MAX_SYNC_TIME_MS = 240_000;
 
-// 40-minute scheduler lock
-const LOCK_DURATION_MS = 2_400_000;
+// Crash recovery lease: 330 seconds
+const LOCK_DURATION_MS = 330_000;
 
 // ==========================================
 // SKILL GROUPS
@@ -126,6 +126,7 @@ function getJobUrl(job: any): string | undefined {
 
 export async function syncWatchlist(origin: string) {
 
+    const deadline = Date.now() + MAX_SYNC_TIME_MS;
     await connectDB();
 
     await WatchlistJob.createIndexes();
@@ -136,8 +137,7 @@ export async function syncWatchlist(origin: string) {
     const owner = randomUUID();
     const started = new Date();
 
-    const deadline =
-        Date.now() + MAX_SYNC_TIME_MS;
+
 
     // ==========================================
     // INITIALIZE SCHEDULER STATE
@@ -261,6 +261,7 @@ export async function syncWatchlist(origin: string) {
         }
 
         totalGroups = groups.size;
+        if (!totalGroups) throw new Error("No active technology groups found");
 
         // ==========================================
         // LAST 30 DAYS DATE RANGE
@@ -300,12 +301,13 @@ export async function syncWatchlist(origin: string) {
         const cycleStarted = resume ? new Date(checkpoint.startedAt) : started;
         // A moving upstream search can shift offsets between runs; upserts
         // prevent duplicates but do not guarantee a stable snapshot.
-        const persist = async () => {
+        const persist = async (finishedLabel?: string) => {
             const done = Array.from(groups.keys()).filter(label => tasks.filter(t => t.label === label).every(t => t.ended));
             completed = done.length;
             const result = await state.updateOne({ key: "daily", owner }, { $set: {
                 roundRobin: { fingerprint, tasks, position, startedAt: cycleStarted },
-                completedGroups: completed, totalGroups, jobs: unique.size, insertedJobs, updatedJobs
+                completedGroups: completed, totalGroups, jobs: unique.size, insertedJobs, updatedJobs,
+                 ...(finishedLabel ? { [`lastRun.${safeKey(finishedLabel)}`]: new Date() } : {})
             }});
             if (!result.matchedCount) throw new Error("Scheduler lock lost");
         };
@@ -315,7 +317,7 @@ export async function syncWatchlist(origin: string) {
         }
         const failedThisRun = new Set<Task>();
         while (tasks.some(t => !t.ended && !failedThisRun.has(t))) {
-            if (Date.now() + REQUEST_DELAY_MS >= deadline) { errors.push("Sync time budget exceeded; progress saved."); break; }
+            if (Date.now() + REQUEST_DELAY_MS + 30_000 >= deadline) { errors.push("Sync time budget exceeded; progress saved."); break; }
             const task = tasks[position % tasks.length];
             if (task.ended || failedThisRun.has(task)) { position = (position + 1) % tasks.length; continue; }
             const { label, term, page } = task;
@@ -327,7 +329,7 @@ export async function syncWatchlist(origin: string) {
             try {
                 if (page >= MAX_PAGES) throw new Error("Page limit reached");
                 if (
-                    Date.now() + REQUEST_DELAY_MS
+                    Date.now() + REQUEST_DELAY_MS + 30_000
                     >= deadline
                 ) {
                     throw new Error(
@@ -579,7 +581,7 @@ export async function syncWatchlist(origin: string) {
                 }
 
                 loaded += Number(raw.rawCount ?? jobs.length);
-                const skippedInvalid = Number(raw.skippedInvalid || 0);
+                const skippedInvalid = Number(raw.skippedInvalid || 0) + jobs.filter((job: any) => !getJobId(job) || !Number.isFinite(new Date(job.publishedDateTime || job.createdDateTime || "").getTime())).length;
 
                 console.log(
                     "[Watchlist] Saved page",
@@ -652,7 +654,7 @@ export async function syncWatchlist(origin: string) {
                 // ==================================
 
                 if (info?.hasNextPage === false ||
-                    (jobs.length > 0 && !skippedInvalid && jobs.every((j: any) => Date.parse(j.publishedDateTime) < cutoff)) ||
+                    
                     (info?.hasNextPage !== true && total !== undefined && loaded >= total)) {
                     ended = true;
                 } else if (!jobs.length) {
@@ -671,12 +673,8 @@ export async function syncWatchlist(origin: string) {
                 Object.assign(task, { after, loaded, ended, skippedInvalid: (task.skippedInvalid || 0) + skippedInvalid, page: page + 1,
                     cursors: Array.from(cursors), signatures: Array.from(signatures) });
                 position = (position + 1) % tasks.length;
-                await persist();
-                if (ended && tasks.filter(t => t.label === label).every(t => t.ended)) {
-                    await state.updateOne({ key: "daily", owner }, { $set: {
-                        [`lastRun.${safeKey(label)}`]: new Date()
-                    }});
-                }
+                await persist(ended && tasks.filter(t => t.label === label).every(t => t.ended && !t.skippedInvalid) ? label : undefined);
+
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 errors.push(`${label} / ${term}: ${message}`);
@@ -719,7 +717,7 @@ export async function syncWatchlist(origin: string) {
         }
 
         const result = {
-            success: errors.length === 0,
+            success: errors.length === 0 && completed === totalGroups && totalGroups > 0,
             lookbackDays: LOOKBACK_DAYS,
             jobs: unique.size,
             insertedJobs,
