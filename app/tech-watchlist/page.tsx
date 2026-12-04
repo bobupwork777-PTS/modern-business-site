@@ -951,7 +951,6 @@ export default function TechWatchlist() {
                     </p>
                   </section>
 
-
                   {/* ==========================================
                       TECHNOLOGY SKILL PRIORITIES
                   ========================================== */}
