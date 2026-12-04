@@ -124,7 +124,13 @@ function getJobUrl(job: any): string | undefined {
 // MAIN SYNCHRONIZATION FUNCTION
 // ==========================================
 
-export async function syncWatchlist(origin: string) {
+export async function syncWatchlist(origin: string, selectedTechnologies?: readonly string[]) {
+    const manual = selectedTechnologies !== undefined;
+    const requested = [...new Set((selectedTechnologies ?? []).map(name => normalize(group(name.trim()))))].sort();
+    if (manual && !requested.length) throw new Error("Select at least one technology");
+    const scopeHash = createHash("sha256").update(JSON.stringify(requested)).digest("hex");
+    const checkpointKey = manual ? `manualCheckpoints.${scopeHash}` : "roundRobin";
+    const statsPrefix = manual ? "lastManualScan." : "";
 
     const deadline = Date.now() + MAX_SYNC_TIME_MS;
     await connectDB();
@@ -184,10 +190,10 @@ export async function syncWatchlist(origin: string) {
                 lockedUntil: new Date(
                     Date.now() + LOCK_DURATION_MS
                 ),
-                startedAt: started,
-                status: "running",
-                lookbackDays: LOOKBACK_DAYS,
-                errors: []
+                [`${statsPrefix}startedAt`]: started,
+                [`${statsPrefix}status`]: "running",
+                [`${statsPrefix}lookbackDays`]: LOOKBACK_DAYS,
+                [`${statsPrefix}errors`]: []
             }
         }
     );
@@ -234,6 +240,7 @@ export async function syncWatchlist(origin: string) {
             }
 
             const key = group(doc.name);
+            if (manual && !requested.includes(normalize(key))) continue;
 
             const terms =
                 groups.get(key) || new Set<string>();
@@ -260,6 +267,9 @@ export async function syncWatchlist(origin: string) {
             }
         }
 
+        if (manual && requested.some(name => !Array.from(groups.keys()).some(key => normalize(key) === name))) {
+            throw new Error("One or more selected technologies are no longer active");
+        }
         totalGroups = groups.size;
         if (!totalGroups) throw new Error("No active technology groups found");
 
@@ -267,7 +277,7 @@ export async function syncWatchlist(origin: string) {
         // LAST 30 DAYS DATE RANGE
         // ==========================================
 
-        const cutoff =
+        let cutoff =
             started.getTime() -
             LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
 
@@ -292,21 +302,22 @@ export async function syncWatchlist(origin: string) {
             Array.from(terms, term => ({ label, term, after: "0", loaded: 0, page: 0, ended: false, cursors: [], signatures: [] }))).flat();
         const fingerprint = "upstream-cursor-v2:" + JSON.stringify(initial.map(t => [t.label, t.term]));
         const previous = await state.findOne({ key: "daily", owner });
-        const checkpoint = previous?.roundRobin;
+        const checkpoint = manual ? previous?.manualCheckpoints?.[scopeHash] : previous?.roundRobin;
         const resume = checkpoint?.fingerprint === fingerprint && Array.isArray(checkpoint.tasks) &&
             checkpoint.tasks.length === initial.length && checkpoint.tasks.some((t: Task) => !t.ended) &&
             Date.now() - new Date(checkpoint.startedAt).getTime() < 72 * 3600_000;
         const tasks: Task[] = resume ? checkpoint.tasks : initial;
         let position: number = resume ? Number(checkpoint.position) || 0 : 0;
         const cycleStarted = resume ? new Date(checkpoint.startedAt) : started;
+        cutoff = cycleStarted.getTime() - LOOKBACK_DAYS * 86400000;
         // A moving upstream search can shift offsets between runs; upserts
         // prevent duplicates but do not guarantee a stable snapshot.
         const persist = async (finishedLabel?: string) => {
             const done = Array.from(groups.keys()).filter(label => tasks.filter(t => t.label === label).every(t => t.ended));
             completed = done.length;
             const result = await state.updateOne({ key: "daily", owner }, { $set: {
-                roundRobin: { fingerprint, tasks, position, startedAt: cycleStarted },
-                completedGroups: completed, totalGroups, jobs: unique.size, insertedJobs, updatedJobs,
+                [checkpointKey]: { fingerprint, tasks, position, startedAt: cycleStarted },
+                [`${statsPrefix}completedGroups`]: completed, [`${statsPrefix}totalGroups`]: totalGroups, [`${statsPrefix}jobs`]: unique.size, [`${statsPrefix}insertedJobs`]: insertedJobs, [`${statsPrefix}updatedJobs`]: updatedJobs,
                  ...(finishedLabel ? { [`lastRun.${safeKey(finishedLabel)}`]: new Date() } : {})
             }});
             if (!result.matchedCount) throw new Error("Scheduler lock lost");
@@ -467,7 +478,7 @@ export async function syncWatchlist(origin: string) {
                         !id ||
                         !Number.isFinite(publishedTime) ||
                         publishedTime < cutoff ||
-                        publishedTime > started.getTime()
+                        publishedTime > cycleStarted.getTime()
                     ) {
                         continue;
                     }
@@ -700,7 +711,7 @@ export async function syncWatchlist(origin: string) {
         const skippedTotal = tasks.reduce((sum, t) => sum + (t.skippedInvalid || 0), 0);
         if (skippedTotal) errors.push(`${skippedTotal} invalid upstream records skipped during this cycle; coverage incomplete.`);
         if (tasks.every(t => t.ended)) {
-            await state.updateOne({ key: "daily", owner }, { $unset: { roundRobin: "", cooldownUntil: "" } });
+            await state.updateOne({ key: "daily", owner }, { $unset: { [checkpointKey]: "", cooldownUntil: "" } });
         }
 
         // ==========================================
@@ -724,6 +735,7 @@ export async function syncWatchlist(origin: string) {
             updatedJobs,
             completedGroups: completed,
             totalGroups,
+            checkpointKey,
             errors
         };
 
@@ -750,6 +762,7 @@ export async function syncWatchlist(origin: string) {
             updatedJobs,
             completedGroups: completed,
             totalGroups,
+            checkpointKey,
             errors
         };
 
@@ -769,25 +782,25 @@ export async function syncWatchlist(origin: string) {
 
                     lockedUntil: new Date(0),
 
-                    finishedAt: new Date(),
+                    [`${statsPrefix}finishedAt`]: new Date(),
 
-                    status: errors.length
+                    [`${statsPrefix}status`]: errors.length
                         ? "partial"
                         : "success",
 
-                    errors,
+                    [`${statsPrefix}errors`]: errors,
 
-                    jobs: unique.size,
+                    [`${statsPrefix}jobs`]: unique.size,
 
-                    insertedJobs,
+                    [`${statsPrefix}insertedJobs`]: insertedJobs,
 
-                    updatedJobs,
+                    [`${statsPrefix}updatedJobs`]: updatedJobs,
 
-                    completedGroups: completed,
+                    [`${statsPrefix}completedGroups`]: completed,
 
-                    totalGroups,
+                    [`${statsPrefix}totalGroups`]: totalGroups,
 
-                    lookbackDays: LOOKBACK_DAYS
+                    [`${statsPrefix}lookbackDays`]: LOOKBACK_DAYS
                 },
 
                 ...(
@@ -795,7 +808,7 @@ export async function syncWatchlist(origin: string) {
                         ? {}
                         : {
                             $currentDate: {
-                                lastSuccessfulAt: true
+                                [`${statsPrefix}lastSuccessfulAt`]: true
                             }
                         }
                 )
