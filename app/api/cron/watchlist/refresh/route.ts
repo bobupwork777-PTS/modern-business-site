@@ -364,17 +364,11 @@ export async function POST(req: NextRequest) {
             ),
 
             progress,
-
             hasCheckpoint,
-
             retryAfterSeconds,
-
             errors,
-
             startedAt: startedAt.toISOString(),
-
             finishedAt: new Date().toISOString(),
-
             durationSeconds: Number(
                 (
                     (
