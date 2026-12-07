@@ -6,7 +6,7 @@ import {
     activeGroups
 } from '@/lib/services/freelancerWatchlist';
 
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -131,7 +131,17 @@ type Category = {
 // ANALYSIS API
 // ==========================================
 
-export async function POST(req: NextRequest) {
+type AnalysisInput = {
+    technology: string;
+    days: number;
+    generate: boolean;
+};
+
+async function runAnalysis(
+    req: NextRequest,
+    cronBody?: AnalysisInput,
+    cronDeadline = Number.MAX_SAFE_INTEGER
+) {
 
     try {
 
@@ -140,8 +150,7 @@ export async function POST(req: NextRequest) {
         // ==========================================
 
         if (
-            !sameOrigin(req) ||
-            !await authorize(req)
+            !cronBody && (!sameOrigin(req) || !await authorize(req))
         ) {
 
             return reply({
@@ -154,7 +163,7 @@ export async function POST(req: NextRequest) {
         // VALIDATE REQUEST
         // ==========================================
 
-        const body = await req.json().catch(() => null);
+        const body = cronBody ?? await req.json().catch(() => null);
 
         if (!body || typeof body !== 'object') {
 
@@ -261,6 +270,10 @@ export async function POST(req: NextRequest) {
             fingerprint
         });
 
+        if (cronBody && saved?.report) {
+            return reply({ success: true, report: saved.report, cached: true });
+        }
+
         if (!generate) {
 
             return reply({
@@ -280,12 +293,7 @@ export async function POST(req: NextRequest) {
 
         if (!rows.length) {
 
-            return reply({
-
-                success: true,
-
-                report: {
-
+            const report = {
                     total: 0,
                     coverage: 0,
                     aiCoverage: 0,
@@ -296,9 +304,13 @@ export async function POST(req: NextRequest) {
                     categories: [],
                     model: 'none',
                     generatedAt: new Date()
-
-                }
-            });
+            };
+            await reports.updateOne(
+                { key },
+                { $set: { key, fingerprint, report } },
+                { upsert: true }
+            );
+            return reply({ success: true, report });
         }
 
         // ==========================================
@@ -358,8 +370,10 @@ export async function POST(req: NextRequest) {
 
         const covered = new Set<string>();
 
-        const deadline =
-            Date.now() + MAX_ANALYSIS_TIME;
+        const deadline = Math.min(
+            Date.now() + MAX_ANALYSIS_TIME,
+            cronDeadline
+        );
 
         console.log(
             '[Freelancer Analysis] Started',
@@ -583,5 +597,95 @@ All IDs must be strings. ${recovery ? 'This is a recovery batch: check every sup
                 'Unable to generate Freelancer analysis. Check server logs.'
 
         }, 500);
+    }
+}
+
+
+// Manual analysis retains normal session and origin checks.
+export async function POST(req: NextRequest) {
+    return runAnalysis(req);
+}
+
+// Vercel Cron: analyse every active technology individually.
+const CRON_DAYS = 7;
+const CRON_BUDGET_MS = 260000;
+const CRON_MIN_REMAINING_MS = 10000;
+
+export async function GET(req: NextRequest) {
+    const deadline = Date.now() + CRON_BUDGET_MS;
+    try {
+        const secret = process.env.CRON_SECRET;
+        if (!secret) {
+            return reply({ success: false, error: 'CRON_SECRET is not configured' }, 503);
+        }
+        const actual = Buffer.from(req.headers.get('authorization') || '');
+        const expected = Buffer.from(`Bearer ${secret}`);
+        if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+            return reply({ success: false, error: 'Unauthorized' }, 401);
+        }
+
+        const groups = await activeGroups();
+        const technologies = [...groups.keys()];
+        const { state } = await collections();
+        const progressKey = 'analysis-cron-progress-7d';
+        const previous = await state.findOne({ key: progressKey });
+        const cursor = typeof previous?.nextTechnology === 'string'
+            ? technologies.indexOf(previous.nextTechnology) : -1;
+        const start = Math.max(0, cursor);
+        const ordered = [...technologies.slice(start), ...technologies.slice(0, start)];
+        const results: Array<{
+            technology: string;
+            status: number;
+            success: boolean;
+            cached: boolean;
+            error: string | null;
+        }> = [];
+        let nextTechnology = ordered[0] ?? null;
+
+        for (let i = 0; i < ordered.length; i++) {
+            const technology = ordered[i];
+            if (Date.now() + CRON_MIN_REMAINING_MS >= deadline) break;
+            console.log('[Freelancer Cron] Analysing', { technology, days: CRON_DAYS });
+            const response = await runAnalysis(req, {
+                technology, days: CRON_DAYS, generate: true
+            }, deadline);
+            const data = await response.json();
+            results.push({
+                technology,
+                status: response.status,
+                success: response.ok && data.success === true,
+                cached: data.cached === true,
+                error: typeof data.error === 'string' ? data.error : null
+            });
+            // Rotate the starting technology on the next invocation so that
+            // a slow or failing technology cannot starve the rest forever.
+            nextTechnology = ordered[i + 1] ?? ordered[0] ?? null;
+            await state.updateOne(
+                { key: progressKey },
+                { $set: { key: progressKey, nextTechnology, updatedAt: new Date() } },
+                { upsert: true }
+            );
+            if (response.status === 429) break;
+        }
+        const completed = results.filter(r => r.success).length;
+        const remaining = technologies.filter(t => !results.some(r => r.technology === t && r.success));
+        const success = remaining.length === 0;
+        const rateLimited = results.some(r => r.status === 429);
+        return reply({
+            success,
+            technology: 'all',
+            days: CRON_DAYS,
+            totalTechnologies: technologies.length,
+            processed: results.length,
+            completed,
+            remaining: remaining.length,
+            remainingTechnologies: remaining,
+            nextTechnology,
+            results,
+            executedAt: new Date().toISOString()
+        }, success ? 200 : rateLimited ? 429 : 503);
+    } catch (error) {
+        console.error('[Freelancer Cron] Failed', error instanceof Error ? error.name : 'Unknown error');
+        return reply({ success: false, error: 'Cron analysis failed. Check server logs.' }, 500);
     }
 }

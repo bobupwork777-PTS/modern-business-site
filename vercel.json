@@ -5,7 +5,7 @@
             "schedule": "30 3 * * *"
         },
         {
-            "path": "/api/cron/freelancer-watchlist",
+            "path": "/api/freelancer-watchlist/refresh",
             "schedule": "30 1 * * *"
         }
     ]
