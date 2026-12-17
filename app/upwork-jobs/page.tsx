@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useCompanyDetails } from "./useCompanyDetails";
+import { useCompanyDetails } from "@/app/useCompanyDetails";
 import SearchOptionsModal, { type SearchOptionChange, } from "../../components/SearchOptionsModal";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -135,7 +135,7 @@ export default function UpworkJobsPage() {
     const [search, setSearch] = useState("");
     const [searchMode, setSearchMode] = useState<"manual" | "quick" | null>(null);
     const [jobs, setJobs] = useState<Job[]>([]);
-    const company = useCompanyDetails(jobs);
+    const company = useCompanyDetails(jobs, "upwork");
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(false);
     const searchAbortRef = useRef<AbortController | null>(null);

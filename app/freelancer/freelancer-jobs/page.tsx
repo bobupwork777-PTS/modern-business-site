@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { useCompanyDetails } from "@/app/useCompanyDetails";
 import SearchOptionsModal, { type SearchOptionChange, } from "../../../components/SearchOptionsModal";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -151,6 +152,7 @@ export default function FreelancerJobsPage() {
     const [search, setSearch] = useState("");
     // const [searchMode, setSearchMode] = useState<"manual" | "quick" | null>(null);
     const [jobs, setJobs] = useState<Job[]>([]);
+    const company = useCompanyDetails(jobs, "freelancer");
     const [loading, setLoading] = useState(false);
     const [enriching, setEnriching] = useState(false);
     const [searchProgress, setSearchProgress] = useState(0);
@@ -971,7 +973,7 @@ export default function FreelancerJobsPage() {
                 URL: getJobUrl(job)
             };
 
-            const response = await fetch("/api/analyze-groq", {
+            const response = await fetch("/api/analyze", {
                 signal: controller.signal,
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -1982,6 +1984,14 @@ font-semibold text-blue-700
                             <div className="flex flex-wrap items-center gap-3">
                                 <button
                                     type="button"
+                                    aria-pressed={company.visible}
+                                    onClick={company.toggle}
+                                    className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 aria-pressed:bg-blue-900"
+                                >
+                                    {company.visible ? "Hide Other Details" : "Other Details"}
+                                </button>
+                                <button
+                                    type="button"
                                     onClick={() => setShowExportModal(true)}
                                     className="rounded-md bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700"
                                 >
@@ -2371,26 +2381,28 @@ font-semibold text-blue-700
                                                                     : "AI Proposal"}
                                                             </button>
 
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => addToQueue(job)}
-                                                                disabled={
-                                                                    queuedJobIds.includes(job.id) ||
-                                                                    queueLoadingIds.includes(job.id)
-                                                                }
-                                                                className={`w-full rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${queuedJobIds.includes(job.id)
-                                                                    ? "cursor-default border border-green-200 bg-green-50 text-green-700"
-                                                                    : queueLoadingIds.includes(job.id)
-                                                                        ? "cursor-wait border border-blue-200 bg-blue-50 text-blue-600"
-                                                                        : "border border-gray-300 bg-white text-gray-700 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
-                                                                    }`}
-                                                            >
-                                                                {queuedJobIds.includes(job.id)
-                                                                    ? "✓ Queued"
-                                                                    : queueLoadingIds.includes(job.id)
-                                                                        ? "Adding..."
-                                                                        : "+ Add To Queue"}
-                                                            </button>
+                                                            {company.visible ? company.render(job.description) : (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => addToQueue(job)}
+                                                                    disabled={
+                                                                        queuedJobIds.includes(job.id) ||
+                                                                        queueLoadingIds.includes(job.id)
+                                                                    }
+                                                                    className={`w-full rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${queuedJobIds.includes(job.id)
+                                                                        ? "cursor-default border border-green-200 bg-green-50 text-green-700"
+                                                                        : queueLoadingIds.includes(job.id)
+                                                                            ? "cursor-wait border border-blue-200 bg-blue-50 text-blue-600"
+                                                                            : "border border-gray-300 bg-white text-gray-700 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
+                                                                        }`}
+                                                                >
+                                                                    {queuedJobIds.includes(job.id)
+                                                                        ? "✓ Queued"
+                                                                        : queueLoadingIds.includes(job.id)
+                                                                            ? "Adding..."
+                                                                            : "+ Add To Queue"}
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     </td>
                                                 </tr>
