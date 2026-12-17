@@ -6,7 +6,8 @@ export function useCompanyDetails(jobs: { description?: string }[], platform: "u
     const [visible, setVisible] = useState(false);
     const cache = useRef(new Map<string, Details>());
     const [results, setResults] = useState(new Map<string, Details>());
-    const [error, setError] = useState("");
+    const [failures, setFailures] = useState(new Map<string, string>());
+    const [retry, setRetry] = useState(0);
 
     useEffect(() => {
         if (!visible) return;
@@ -15,39 +16,91 @@ export function useCompanyDetails(jobs: { description?: string }[], platform: "u
             .filter(text => text && text.length <= 50000 && !cache.current.has(text));
 
         async function load() {
-            setError("");
+            setFailures(new Map());
+            const failed = new Map<string, string>();
+            const batches: string[][] = [];
             for (let i = 0; i < pending.length; i += 5) {
-                const descriptions = pending.slice(i, i + 5);
-                try {
-                    const response = await fetch(`/api/${platform}/company-details`, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ descriptions }),
-                        signal: controller.signal,
-                    });
-                    const data = await response.json();
+                batches.push(pending.slice(i, i + 5));
+            }
+
+            let consecutiveFailures = 0;
+            for (const descriptions of batches) {
+                let rows: (Details | null)[] = [];
+                for (let attempt = 0; attempt < 2; attempt++) {
                     if (controller.signal.aborted) return;
-                    if (!response.ok || !Array.isArray(data) || data.length !== descriptions.length) {
-                        setError(data?.error || "Could not load details");
-                        return;
+                    try {
+                        const response = await fetch(`/api/${platform}/company-details`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ descriptions, retry: attempt > 0 }),
+                            signal: controller.signal,
+                        });
+                        const data = await response.json().catch(() => null);
+                        if (controller.signal.aborted) return;
+                        if ([401, 403, 429, 503].includes(response.status)) {
+                            for (const text of pending) {
+                                if (!cache.current.has(text) && !failed.has(text)) {
+                                    failed.set(text, data?.error || "Analysis paused");
+                                }
+                            }
+                            setFailures(new Map(failed));
+                            return;
+                        }
+                        if (response.ok && Array.isArray(data) && data.length === descriptions.length) {
+                            rows = data;
+                            break;
+                        }
+                        if (response.status < 500) break;
+                    } catch {
+                        if (controller.signal.aborted) return;
                     }
-                    descriptions.forEach((text, index) => cache.current.set(text, data[index]));
-                    setResults(new Map(cache.current));
-                } catch {
-                    if (!controller.signal.aborted) setError("Could not load details");
+                    if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1500));
+                }
+
+                if (controller.signal.aborted) return;
+                const missing: string[] = [];
+                descriptions.forEach((text, index) => {
+                    const row = rows[index];
+                    if (row) cache.current.set(text, row);
+                    else missing.push(text);
+                });
+                // Retry incomplete model output separately from successful rows.
+                if (rows.length && descriptions.length > 1 && missing.length < descriptions.length) {
+                    for (const text of missing) batches.push([text]);
+                } else {
+                    for (const text of missing) failed.set(text, "Analysis incomplete");
+                }
+                setResults(new Map(cache.current));
+                consecutiveFailures = missing.length === descriptions.length ? consecutiveFailures + 1 : 0;
+                if (consecutiveFailures >= 3) {
+                    for (const text of pending) {
+                        if (!cache.current.has(text) && !failed.has(text)) failed.set(text, "Analysis paused");
+                    }
+                    setFailures(new Map(failed));
                     return;
                 }
+                setFailures(new Map(failed));
             }
         }
         void load();
         return () => controller.abort();
-    }, [visible, jobs, platform]);
+    }, [visible, jobs, platform, retry]);
 
     function render(description = "") {
         const text = description.trim();
         const details = results.get(text);
         if (text.length > 50000) return <span>Description too long</span>;
-        if (text && !details) return <span className="text-xs">{error || "Reading description…"}</span>;
+        const failure = failures.get(text);
+        if (text && !details && failure) return (
+            <div className="w-40 text-xs text-amber-800">
+                {failure}
+                <button type="button" onClick={() => setRetry(value => value + 1)}
+                    className="block font-semibold text-blue-700 underline">
+                    Retry unfinished jobs
+                </button>
+            </div>
+        );
+        if (text && !details) return <span className="text-xs">Reading description…</span>;
         return (
             <dl className="w-40 text-left text-[11px] leading-4 text-slate-800 [overflow-wrap:anywhere]">
                 <dt className="font-semibold">Company Name</dt>
