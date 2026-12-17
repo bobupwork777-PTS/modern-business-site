@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 type Details = { name: string; email: string };
 
-export function useCompanyDetails(jobs: { description?: string }[]) {
+export function useCompanyDetails(jobs: { description?: string }[], platform: "upwork" | "freelancer") {
     const [visible, setVisible] = useState(false);
     const cache = useRef(new Map<string, Details>());
     const [results, setResults] = useState(new Map<string, Details>());
@@ -19,7 +19,7 @@ export function useCompanyDetails(jobs: { description?: string }[]) {
             for (let i = 0; i < pending.length; i += 5) {
                 const descriptions = pending.slice(i, i + 5);
                 try {
-                    const response = await fetch("/api/upwork/company-details", {
+                    const response = await fetch(`/api/${platform}/company-details`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ descriptions }),
@@ -41,7 +41,7 @@ export function useCompanyDetails(jobs: { description?: string }[]) {
         }
         void load();
         return () => controller.abort();
-    }, [visible, jobs]);
+    }, [visible, jobs, platform]);
 
     function render(description = "") {
         const text = description.trim();
