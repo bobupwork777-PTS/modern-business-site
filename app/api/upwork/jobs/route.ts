@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { upworkGraphQL, isUpworkReauthError } from "@/lib/upwork";
 
 export const runtime = "nodejs";
@@ -91,6 +92,64 @@ query SearchJobs(
   }
 }
 `;
+
+// One upstream page, without per-job qualification requests.
+const WATCHLIST_QUERY = `
+query SearchWatchlist($filter: MarketplaceJobPostingsSearchFilter, $type: MarketplaceJobPostingSearchType, $sort: [MarketplaceJobPostingSearchSortAttribute]) {
+  marketplaceJobPostingsSearch(marketPlaceJobFilter: $filter, searchType: $type, sortAttributes: $sort) {
+    totalCount
+    edges { cursor node {
+      id title description ciphertext publishedDateTime totalApplicants
+      amount { rawValue displayValue currency }
+      hourlyBudgetMin { rawValue displayValue currency }
+      hourlyBudgetMax { rawValue displayValue currency }
+      client { verificationStatus totalHires totalSpent { displayValue currency } location { country } }
+    } }
+    pageInfo { endCursor hasNextPage }
+  }
+}`;
+
+function authorizedWatchlist(request: NextRequest): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const actual = Buffer.from(request.headers.get("authorization") || "");
+  const expected = Buffer.from(`Bearer ${secret}`);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+async function watchlistPage(request: NextRequest) {
+  if (!authorizedWatchlist(request)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  const params = request.nextUrl.searchParams;
+  const term = params.get("skills")?.trim() || "";
+  if (!term || term.includes(",")) return NextResponse.json({ success: false, error: "One skill required" }, { status: 400 });
+  const first = Math.min(50, Math.max(1, Math.trunc(Number(params.get("first")) || 50)));
+  const after = params.get("after") || "0";
+  const body: any = await upworkGraphQL(WATCHLIST_QUERY, {
+    filter: { pagination_eq: { first, after }, searchExpression_eq: term },
+    type: "USER_JOBS_SEARCH", sort: [{ field: "RECENCY" }]
+  }, { allowPartialSearch: true });
+  const result = body?.data?.marketplaceJobPostingsSearch;
+  if (!Array.isArray(result?.edges) || typeof result?.pageInfo?.hasNextPage !== "boolean" ||
+      (result.pageInfo.hasNextPage && (!result.pageInfo.endCursor || result.pageInfo.endCursor === after))) {
+    throw new Error("Invalid upstream pagination; page retained for retry");
+  }
+  const valid = result.edges.filter((edge: any) => {
+    const n = edge?.node;
+    return n?.id && typeof n.title === "string" && typeof n.description === "string" &&
+      typeof n.ciphertext === "string" && n.ciphertext && Number.isFinite(Date.parse(n.publishedDateTime));
+  });
+  // An entirely invalid page must be retried, not silently advanced.
+  if ((!valid.length && result.edges.length) || (body.errors?.length && !valid.length)) {
+    throw new Error("GraphQL non-nullable records: no usable page data");
+  }
+  const jobs = valid.map(({node: n}: any) => ({ ...n,
+    client: n.client ? { ...n.client, country: n.client.location?.country } : undefined,
+    url: /^~[a-zA-Z0-9]+$/.test(n.ciphertext) ? `https://www.upwork.com/jobs/${n.ciphertext}` : undefined
+  }));
+  return NextResponse.json({ success: true, jobs, total: result.totalCount,
+    rawCount: result.edges.length, skippedInvalid: result.edges.length - valid.length,
+    partialGraphQL: Boolean(body.errors?.length), pageInfo: result.pageInfo }, { headers: { "Cache-Control": "no-store" } });
+}
 
 const JOB_DETAIL_QUERY = `
 query JobDetails($id: ID!) {
@@ -510,7 +569,8 @@ function matchesAllFilters(
 async function fetchBatch(
   searchExpression: string,
   first: number,
-  after: string
+  after: string,
+  previousClientsOnly = false
 ): Promise<GraphQLResult> {
   const filter: Record<string, unknown> = {
     pagination_eq: {
@@ -518,6 +578,7 @@ async function fetchBatch(
       after
     }
   };
+  if (previousClientsOnly) filter.previousClients_eq = true;
   if (searchExpression.trim()) {
     filter.searchExpression_eq =
       searchExpression.trim();
@@ -548,13 +609,14 @@ async function fetchBatch(
 
 async function fetch50Jobs(
   searchExpression: string,
-  after: string
+  after: string,
+  previousClientsOnly = false
 ): Promise<GraphQLResult> {
   try {
     return await fetchBatch(
       searchExpression,
       PAGE_SIZE,
-      after
+      after, previousClientsOnly
     );
   } catch (error) {
     if (!isTransformTimeout(error))
@@ -564,7 +626,7 @@ async function fetch50Jobs(
       await fetchBatch(
         searchExpression,
         25,
-        after
+        after, previousClientsOnly
       );
     const firstEdges =
       firstBatch.edges || [];
@@ -582,7 +644,7 @@ async function fetch50Jobs(
       await fetchBatch(
         searchExpression,
         25,
-        firstCursor
+        firstCursor, previousClientsOnly
       );
     return {
       totalCount: Number(
@@ -609,9 +671,9 @@ async function fetch50Jobs(
 
 /* ========================= FETCH ALL RESULTS ========================= */
 
-async function fetchAllJobs(searchExpression: string) {
+async function fetchAllJobs(searchExpression: string, previousClientsOnly = false) {
   const cacheKey =
-    "preferred-location-v3-limit-5000:" + searchExpression.trim().toLowerCase();
+    "preferred-location-v4-limit-5000:" + String(previousClientsOnly) + ":" + searchExpression.trim().toLowerCase();
   const cached = allJobsCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return {
@@ -635,7 +697,7 @@ async function fetchAllJobs(searchExpression: string) {
     const result =
       await fetch50Jobs(
         searchExpression,
-        cursor
+        cursor, previousClientsOnly
       );
     upstreamTotal =
       Number(
@@ -723,6 +785,8 @@ async function formatJob(edge: any) {
     ciphertext:
       job.ciphertext || "",
     preferredQualifications,
+    isPreviousClient: Boolean(job.freelancerClientRelation),
+    freelancerClientRelation: job.freelancerClientRelation ?? null,
     applied:
       Boolean(job.applied),
     premium:
@@ -772,6 +836,7 @@ async function formatJob(edge: any) {
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
+    if (searchParams.get("watchlistMode") === "true") return await watchlistPage(request);
     const searchExpression = (
       searchParams.get("q")?.trim() ||
       searchParams.get("skills")?.trim() ||
@@ -893,6 +958,7 @@ export async function GET(request: NextRequest) {
       searchParams.get(
         "previousClient"
       ) === "true";
+    const previousClientsOnly = searchParams.get("previousClientsOnly") === "true";
     const options: SearchOptions = {
       countries,
       skills,
@@ -904,13 +970,16 @@ export async function GET(request: NextRequest) {
       postedDays,
       previousClient
     };
-    const {
-      edges: allEdges,
-      upstreamTotal
-    } =
-      await fetchAllJobs(
-        searchExpression
-      );
+    let nativePreviousFilter = previousClientsOnly;
+    let source;
+    try {
+      source = await fetchAllJobs(searchExpression, nativePreviousFilter);
+    } catch (error) {
+      if (!previousClientsOnly || !/previousClients_eq/i.test(getErrorMessage(error)) || !/not defined|unknown|not supported|does not exist/i.test(getErrorMessage(error))) throw error;
+      nativePreviousFilter = false;
+      source = await fetchAllJobs(searchExpression);
+    }
+    const { edges: allEdges, upstreamTotal } = source;
     let filteredEdges =
       allEdges.filter(
         edge =>
@@ -919,6 +988,9 @@ export async function GET(request: NextRequest) {
             options
           )
       );
+    if (previousClientsOnly) {
+      filteredEdges = filteredEdges.filter(edge => Boolean(edge?.node?.freelancerClientRelation));
+    }
     if (previousClient) {
       filteredEdges = [
         ...filteredEdges
@@ -953,6 +1025,9 @@ export async function GET(request: NextRequest) {
       success: true,
       jobs,
       total,
+      previousClientsOnly,
+      nativePreviousFilter,
+      sourceLimited: allEdges.length >= MAX_RESULTS || upstreamTotal > allEdges.length,
       sourceTotal:
         upstreamTotal,
       loadedSourceJobs:
@@ -1007,7 +1082,8 @@ export async function GET(request: NextRequest) {
           "Unable to search Upwork jobs"
       },
       {
-        status: 500
+        status: error?.status === 429 ? 429 : 500,
+        ...(error?.status === 429 && error?.retryAfter ? { headers: { "Retry-After": String(error.retryAfter) } } : {})
       }
     );
   }
